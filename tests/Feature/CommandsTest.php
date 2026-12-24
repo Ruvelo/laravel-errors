@@ -47,6 +47,7 @@ final class CommandsTest extends TestCase
             ->assertSuccessful();
 
         $this->artisan('errors:show', ['issue' => $issue->fingerprint])->assertSuccessful();
+        $this->artisan('errors:show', ['issue' => $issue->id, '--json' => true])->expectsOutputToContain('"fingerprint": "'.$issue->fingerprint.'"')->assertSuccessful();
         $this->artisan('errors:show', ['issue' => '999'])->expectsOutputToContain('No error [999]')->assertFailed();
     }
 
@@ -81,6 +82,26 @@ final class CommandsTest extends TestCase
         $this->assertSame(2, Issue::query()->count());
         $this->assertSame(0, Issue::query()->where('exception', \LogicException::class)->count());
         $this->assertSame(1, Occurrence::query()->count());
+    }
+
+    public function test_what_was_stored_is_never_read_as_console_tags(): void
+    {
+        $this->reportNow(new \RuntimeException('Expected <error>, got </> and <href=https://evil.test>link</>'));
+
+        $this->artisan('errors:show', ['issue' => Issue::query()->firstOrFail()->id])
+            ->expectsOutputToContain('Expected <error>, got </> and <href=https://evil.test>link</>')
+            ->assertSuccessful();
+        $this->artisan('errors:list')->expectsOutputToContain('Expected <error>')->assertSuccessful();
+        $this->artisan('errors:list --json')->expectsOutputToContain('Expected <error>, got </>')->assertSuccessful();
+    }
+
+    public function test_prune_can_be_left_to_the_app(): void
+    {
+        config(['errors.prune.schedule' => false]);
+
+        $events = collect($this->app->make(Schedule::class)->events());
+
+        $this->assertNull($events->first(fn ($event): bool => str_contains((string) $event->command, 'errors:prune')));
     }
 
     public function test_prune_is_scheduled_daily(): void

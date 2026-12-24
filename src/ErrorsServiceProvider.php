@@ -79,7 +79,9 @@ class ErrorsServiceProvider extends ServiceProvider
             $this->publishes([__DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/ruvelo-errors')], 'errors-views');
 
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-                $schedule->command('errors:prune')->daily()->name('errors:prune')->withoutOverlapping();
+                if (config('errors.prune.schedule', true)) {
+                    $schedule->command('errors:prune')->daily()->name('errors:prune')->withoutOverlapping()->onOneServer();
+                }
             });
         }
     }

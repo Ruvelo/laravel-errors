@@ -96,4 +96,38 @@ final class PagesTest extends TestCase
 
         $this->get('/errors')->assertSee('1 error was not written in the last hour');
     }
+
+    public function test_search_takes_wildcards_as_typed(): void
+    {
+        $this->allow();
+        $this->reportNow(new \RuntimeException('Discount over 50% refused'));
+        $this->reportNow(new \LogicException('Discount over 500 refused'));
+        $this->reportNow(new \DomainException('Slug user_name taken'));
+        $this->reportNow(new \UnexpectedValueException('Slug username taken'));
+
+        $this->get('/errors?q=50%25')->assertSee('over 50% refused')->assertDontSee('over 500 refused');
+        $this->get('/errors?q=user_name')->assertSee('user_name taken')->assertDontSee('username taken');
+        $this->get('/errors?q=DISCOUNT')->assertSee('over 50% refused')->assertSee('over 500 refused');
+    }
+
+    public function test_the_pages_are_never_framed_or_cached(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+
+        foreach (['/errors', '/errors/'.Issue::query()->firstOrFail()->id] as $url) {
+            $this->get($url)
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertHeader('X-Content-Type-Options', 'nosniff');
+            $this->assertStringContainsString('no-store', (string) $this->get($url)->headers->get('Cache-Control'));
+        }
+    }
+
+    public function test_an_unknown_error_is_a_404(): void
+    {
+        $this->allow();
+
+        $this->get('/errors/999')->assertNotFound();
+        $this->post('/errors/999/status', ['status' => 'resolved'])->assertNotFound();
+    }
 }

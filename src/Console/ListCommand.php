@@ -6,6 +6,8 @@ namespace Ruvelo\Errors\Console;
 
 use Illuminate\Console\Command;
 use Ruvelo\Errors\Models\Issue;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Output\OutputInterface;
 
 final class ListCommand extends Command
 {
@@ -34,7 +36,7 @@ final class ListCommand extends Command
             ->get();
 
         if ($this->option('json')) {
-            $this->line((string) json_encode($issues->map(fn (Issue $issue): array => [
+            $this->output->writeln((string) json_encode($issues->map(fn (Issue $issue): array => [
                 'id' => $issue->id,
                 'fingerprint' => $issue->fingerprint,
                 'exception' => $issue->exception,
@@ -43,7 +45,7 @@ final class ListCommand extends Command
                 'status' => $issue->status,
                 'occurrences' => $issue->occurrences,
                 'last_seen' => $issue->last_seen_at?->toIso8601String(),
-            ])->all(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            ])->all(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), OutputInterface::OUTPUT_RAW);
 
             return self::SUCCESS;
         }
@@ -56,8 +58,8 @@ final class ListCommand extends Command
 
         $this->table(['#', 'Error', 'Where', 'Count', 'Last seen', 'Status'], $issues->map(fn (Issue $issue): array => [
             $issue->id,
-            $issue->shortException().': '.mb_strimwidth($issue->message, 0, 60, '…'),
-            mb_strimwidth($issue->location(), 0, 50, '…'),
+            OutputFormatter::escape($issue->shortException().': '.mb_strimwidth($issue->message, 0, 60, '…')),
+            OutputFormatter::escape(mb_strimwidth($issue->location(), 0, 50, '…')),
             $issue->occurrences,
             $issue->last_seen_at?->diffForHumans(short: true),
             $issue->isRegression() ? 'back again' : $issue->status,

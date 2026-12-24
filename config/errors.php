@@ -44,9 +44,11 @@ return [
 
     /*
     | errors:prune runs daily: occurrences older than this many days go,
-    | and resolved or ignored errors not seen for this many days.
+    | and resolved or ignored errors not seen for this many days. Set
+    | schedule to false to run it yourself.
     */
     'prune' => [
+        'schedule' => true,
         'occurrences_after_days' => 30,
         'issues_after_days' => 90,
     ],
