@@ -79,6 +79,22 @@ return [
     ],
 
     /*
+    | Links from an error's page. editor opens a frame in your editor
+    | (phpstorm, vscode, cursor, zed, sublime… or a URL with {path} and
+    | {line}; null uses app.editor), from editor_path: your checkout, when
+    | it isn't where the app runs. repository (https://github.com/acme/shop,
+    | GitLab or Bitbucket) links frames to the code at the error's release,
+    | and adds "Create issue". source overrides the frame link, with
+    | {release}, {file} and {line}.
+    */
+    'links' => [
+        'editor' => env('ERRORS_EDITOR'),
+        'editor_path' => env('ERRORS_EDITOR_PATH'),
+        'repository' => env('ERRORS_REPOSITORY'),
+        'source' => env('ERRORS_SOURCE_URL'),
+    ],
+
+    /*
     | The pages. Who may see them is the viewErrors gate: by default, anyone
     | in the local environment only. Define it to open them in production:
     | Gate::define('viewErrors', fn (User $user) => $user->is_admin);

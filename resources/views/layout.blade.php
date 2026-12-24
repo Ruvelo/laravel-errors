@@ -76,6 +76,11 @@
         .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         .actions form { margin: 0; }
         .message-box { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; }
+        .frame .loc + .frame-links, .frame .frame-links { flex: none; } .frame .loc { margin-left: auto; }
+        .frame-links { display: inline-flex; gap: 10px; font-size: 12px; font-family: var(--errors-sans); }
+        .frame-links a { color: var(--errors-text-3); }
+        .frame-links a:hover { color: var(--errors-accent); }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
         .chain { list-style: none; margin: 0; padding: 0; } .chain li { margin: 0 0 14px; } .chain .message-box { margin-top: 6px; }
         .frames { border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); overflow: hidden; }
         .frame { border-top: 1px solid var(--errors-line); }
