@@ -60,6 +60,23 @@
         .row .what .message { display: block; color: var(--errors-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .row .what .where { display: block; color: var(--errors-text-3); font-family: var(--errors-mono); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .row .count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+        .row .count small { display: block; font-weight: 400; font-size: 12px; color: var(--errors-text-3); }
+        .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        select { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: var(--errors-radius); border: 1px solid var(--errors-line); background: var(--errors-bg); color: var(--errors-ink); }
+        .chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--errors-accent-soft); color: var(--errors-accent); }
+        .breakdown { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 24px; }
+        .breakdown h3 { font-size: 13px; font-weight: 600; color: var(--errors-text-3); text-transform: capitalize; margin: 0 0 6px; }
+        .breakdown a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; font-size: 13.5px; color: var(--errors-ink); padding: 3px 0; position: relative; }
+        .breakdown a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .breakdown a i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--errors-accent); border-radius: 1px; }
+        .breakdown a .pct { color: var(--errors-text-3); font-variant-numeric: tabular-nums; }
+        .crumbs { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .crumbs td { padding: 5px 10px 5px 0; border-top: 1px solid var(--errors-line); vertical-align: top; }
+        .crumbs td.t { color: var(--errors-text-3); font-variant-numeric: tabular-nums; white-space: nowrap; width: 80px; }
+        .crumbs td.c { width: 70px; } .crumbs td.c span { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--errors-muted); color: var(--errors-text-2); }
+        .crumbs td.m { font-family: var(--errors-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+        .crumbs td.m .d { color: var(--errors-text-3); }
+        .crumbs tr.warning td.m, .crumbs tr.error td.m, .crumbs tr.critical td.m { color: var(--errors-bad); }
         .row .seen { text-align: right; color: var(--errors-text-3); font-size: 13.5px; }
         .row.head { font-size: 12.5px; color: var(--errors-text-3); background: var(--errors-subtle); padding-top: 8px; padding-bottom: 8px; }
         .spark { display: flex; align-items: flex-end; gap: 2px; height: 26px; }

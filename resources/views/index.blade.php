@@ -7,27 +7,46 @@
         <p class="notice bad" role="alert">{{ number_format($dropped) }} {{ $dropped === 1 ? 'error was' : 'errors were' }} not written in the last hour: more than {{ config('errors.rate_limit') }} a minute came in. They're counted here, not below.</p>
     @endif
 
+    @php($keep = array_filter(['q' => $search ?: null, 'sort' => $sort === 'last' ? null : $sort, 'period' => $period ?: null, 'environment' => $filters['environment'] ?? null, 'release' => $filters['release'] ?? null, 'tag' => collect($filters)->except(['environment', 'release'])->map(fn ($v, $k) => $k.':'.$v)->first()]))
     <ul class="tabs" aria-label="Status">
         @foreach (['open' => 'Open', 'resolved' => 'Resolved', 'ignored' => 'Ignored', 'all' => 'All'] as $value => $label)
-            <li><a href="{{ route('errors.index', array_filter(['status' => $value, 'q' => $search ?: null, 'sort' => $sort === 'count' ? 'count' : null])) }}" @if ($status === $value) aria-current="page" @endif>{{ $label }} <span class="muted">{{ $value === 'all' ? array_sum($counts) : ($counts[$value] ?? 0) }}</span></a></li>
+            <li><a href="{{ route('errors.index', ['status' => $value] + $keep) }}" @if ($status === $value) aria-current="page" @endif>{{ $label }} <span class="muted">{{ $value === 'all' ? array_sum($counts) : ($counts[$value] ?? 0) }}</span></a></li>
         @endforeach
     </ul>
 
     <div class="toolbar">
-        <form method="get" action="{{ route('errors.index') }}" role="search">
+        <form method="get" action="{{ route('errors.index') }}" role="search" class="filters">
             <input type="hidden" name="status" value="{{ $status }}">
+            @if ($sort !== 'last')<input type="hidden" name="sort" value="{{ $sort }}">@endif
             <input type="search" name="q" value="{{ $search }}" placeholder="Search errors, messages, files" aria-label="Search errors">
+            <select name="period" aria-label="Seen in" onchange="this.form.submit()">
+                <option value="">Any time</option>
+                @foreach (['24h' => 'Last 24 hours', '7d' => 'Last 7 days', '30d' => 'Last 30 days'] as $value => $label)<option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>@endforeach
+            </select>
+            @foreach (['environment' => 'Any environment', 'release' => 'Any release'] as $key => $any)
+                @if (count($options[$key] ?? []) > 1 || isset($filters[$key]))
+                    <select name="{{ $key }}" aria-label="{{ ucfirst($key) }}" onchange="this.form.submit()">
+                        <option value="">{{ $any }}</option>
+                        @foreach ($options[$key] ?? [] as $value)<option value="{{ $value }}" @selected(($filters[$key] ?? null) === $value)>{{ $value }}</option>@endforeach
+                    </select>
+                @endif
+            @endforeach
+            @foreach (collect($filters)->except(['environment', 'release']) as $key => $value)
+                <input type="hidden" name="tag" value="{{ $key }}:{{ $value }}">
+                <a class="chip" href="{{ route('errors.index', ['status' => $status] + collect($keep)->except('tag')->all()) }}" title="Remove this filter">{{ $key }}: {{ $value }} ×</a>
+            @endforeach
         </form>
         <span class="muted">
             Sort:
-            <a href="{{ route('errors.index', array_filter(['status' => $status, 'q' => $search ?: null])) }}" @if ($sort === 'last') aria-current="true" @endif>latest</a> ·
-            <a href="{{ route('errors.index', array_filter(['status' => $status, 'q' => $search ?: null, 'sort' => 'count'])) }}" @if ($sort === 'count') aria-current="true" @endif>most frequent</a>
+            <a href="{{ route('errors.index', ['status' => $status] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'last') aria-current="true" @endif>latest</a> ·
+            <a href="{{ route('errors.index', ['status' => $status, 'sort' => 'count'] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'count') aria-current="true" @endif>most frequent</a>
+            @if ($tagged) · <a href="{{ route('errors.index', ['status' => $status, 'sort' => 'users'] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'users') aria-current="true" @endif>most people</a>@endif
         </span>
     </div>
 
     <div class="list">
         @if ($issues->isEmpty())
-            <p class="empty">{{ $search !== '' ? 'No error matches “'.$search.'”.' : ($status === 'open' ? 'No open errors.' : 'Nothing here.') }}</p>
+            <p class="empty">{{ $search !== '' ? 'No error matches “'.$search.'”.' : ($filters !== [] || $period !== '' ? 'No error matches these filters.' : ($status === 'open' ? 'No open errors.' : 'Nothing here.')) }}</p>
         @else
             <div class="row head" aria-hidden="true"><span>Error</span><span class="trendcell">14 days</span><span class="count">Count</span><span class="seen">Last seen</span></div>
             @foreach ($issues as $issue)
@@ -40,7 +59,7 @@
                         <span class="where">{{ $issue->location() }}</span>
                     </span>
                     <span class="spark trendcell" aria-label="{{ array_sum($series) }} in the last 14 days">@foreach ($series as $n)<i class="{{ $n === 0 ? 'zero' : '' }}" style="height: {{ $n === 0 ? 4 : max(12, (int) round($n / $peak * 100)) }}%"></i>@endforeach</span>
-                    <span class="count">{{ number_format($issue->occurrences) }}</span>
+                    <span class="count">{{ number_format($issue->occurrences) }}@if (($issue->users ?? 0) > 0)<small>{{ number_format($issue->users) }} {{ $issue->users === 1 ? 'person' : 'people' }}</small>@endif</span>
                     <span class="seen"><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}" title="{{ $issue->last_seen_at?->toDayDateTimeString() }}">{{ $issue->last_seen_at?->diffForHumans(short: true) }}</time></span>
                 </a>
             @endforeach

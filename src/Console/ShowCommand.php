@@ -36,6 +36,7 @@ final class ShowCommand extends IssueCommand
                 'status' => $issue->status,
                 'regressed' => $issue->isRegression(),
                 'occurrences' => $issue->occurrences,
+                'users' => (int) ($issue->users ?? 0),
                 'first_seen' => $issue->first_seen_at?->toIso8601String(),
                 'last_seen' => $issue->last_seen_at?->toIso8601String(),
                 'last_release' => $issue->last_release,
@@ -48,6 +49,8 @@ final class ShowCommand extends IssueCommand
                     'user_id' => $occurrence->user_id,
                     'request' => $occurrence->request,
                     'context' => $occurrence->context,
+                    'tags' => $occurrence->tags,
+                    'breadcrumbs' => $occurrence->breadcrumbs,
                     'trace' => $occurrence->trace,
                 ],
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), OutputInterface::OUTPUT_RAW);
@@ -66,6 +69,10 @@ final class ShowCommand extends IssueCommand
         $this->components->twoColumnDetail('Where', $e($issue->location() ?: '-'));
         $this->components->twoColumnDetail('Status', $issue->isRegression() ? 'open (back again)' : $issue->status);
         $this->components->twoColumnDetail('Occurrences', (string) $issue->occurrences);
+
+        if (($issue->users ?? 0) > 0) {
+            $this->components->twoColumnDetail('People', (string) $issue->users);
+        }
         $this->components->twoColumnDetail('First seen', (string) $issue->first_seen_at?->toDateTimeString());
         $this->components->twoColumnDetail('Last seen', (string) $issue->last_seen_at?->toDateTimeString());
         $this->components->twoColumnDetail('Last release', $e($issue->last_release ?? '-'));

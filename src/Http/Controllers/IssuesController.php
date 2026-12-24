@@ -17,16 +17,40 @@ final class IssuesController extends Controller
 {
     private const DAYS = 14;
 
+    /** The list's "seen in the last…" choices, in hours. */
+    private const PERIODS = ['24h' => 24, '7d' => 168, '30d' => 720];
+
     public function index(Request $request, Errors $errors): Response
     {
         $status = (string) $request->query('status', Issue::OPEN);
         $status = in_array($status, [...Issue::STATUSES, 'all'], true) ? $status : Issue::OPEN;
         $search = trim((string) $request->query('q', ''));
-        $sort = $request->query('sort') === 'count' ? 'occurrences' : 'last_seen_at';
+        $tagged = $this->hasTags();
+        $sort = match ($request->query('sort')) {
+            'count' => 'occurrences',
+            'users' => $tagged ? 'users' : 'last_seen_at',
+            default => 'last_seen_at',
+        };
+        $period = (string) $request->query('period', '');
+        $hours = self::PERIODS[$period] ?? null;
+        $period = $hours === null ? '' : $period;
+        $filters = $tagged ? array_filter([
+            'environment' => is_string($value = $request->query('environment')) ? $value : null,
+            'release' => is_string($value = $request->query('release')) ? $value : null,
+        ] + $this->tagFilter($request), fn ($value): bool => $value !== null && $value !== '') : [];
 
         $issues = Issue::query()
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->when($search !== '', fn ($query) => $this->search($query, $search))
+            ->when($hours !== null, fn ($query) => $query->where('last_seen_at', '>=', Carbon::now()->subHours((int) $hours)))
+            ->tap(function (Builder $query) use ($filters): void {
+                foreach ($filters as $key => $value) {
+                    $query->whereExists(fn ($tags) => $tags->from('error_tags')
+                        ->whereColumn('error_tags.issue_id', 'error_issues.id')
+                        ->where('error_tags.key', $key)
+                        ->where('error_tags.value', $value));
+                }
+            })
             ->orderByDesc($sort)
             ->orderByDesc('id')
             ->paginate(50)
@@ -38,11 +62,66 @@ final class IssuesController extends Controller
             'issues' => $issues,
             'status' => $status,
             'search' => $search,
-            'sort' => $sort === 'occurrences' ? 'count' : 'last',
+            'sort' => match ($sort) {
+                'occurrences' => 'count',
+                'users' => 'users',
+                default => 'last',
+            },
+            'period' => $period,
+            'periods' => self::PERIODS,
+            'filters' => $filters,
+            'options' => $tagged ? ['environment' => $this->values('environment'), 'release' => $this->values('release')] : [],
+            'tagged' => $tagged,
             'counts' => $counts->map(fn ($count): int => (int) $count)->all(),
             'trends' => $this->trends($issues->getCollection()->modelKeys()),
             'dropped' => $errors->dropped(),
         ]);
+    }
+
+    /**
+     * ?tag=browser:Safari 18, from a breakdown on an error's page.
+     *
+     * @return array<string, string>
+     */
+    private function tagFilter(Request $request): array
+    {
+        $tag = $request->query('tag');
+
+        if (! is_string($tag) || ! str_contains($tag, ':')) {
+            return [];
+        }
+
+        [$key, $value] = explode(':', $tag, 2);
+
+        return $key === '' || in_array($key, ['environment', 'release'], true) ? [] : [mb_substr($key, 0, 32) => $value];
+    }
+
+    /**
+     * A tag's values across all errors, most recently seen first: the
+     * choices of a filter.
+     *
+     * @return list<string>
+     */
+    private function values(string $key): array
+    {
+        return array_values((new Issue)->getConnection()->table('error_tags')
+            ->where('key', $key)
+            ->groupBy('value')
+            ->orderByRaw('max(last_seen_at) desc')
+            ->limit(20)
+            ->pluck('value')
+            ->map(fn ($value): string => (string) $value)
+            ->all());
+    }
+
+    /** Whether the 1.2 migration has run. */
+    private function hasTags(): bool
+    {
+        try {
+            return (new Issue)->getConnection()->getSchemaBuilder()->hasTable('error_tags');
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     public function show(Request $request, string $issue): Response
@@ -56,6 +135,7 @@ final class IssuesController extends Controller
 
         return response()->view('ruvelo-errors::show', [
             'issue' => $issue,
+            'breakdown' => $this->hasTags() ? $issue->breakdown() : [],
             'occurrences' => $occurrences,
             'occurrence' => $selected ?? $occurrences->first(),
             'trend' => $issue->daily(30),

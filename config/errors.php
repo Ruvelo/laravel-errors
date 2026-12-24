@@ -54,7 +54,39 @@ return [
     ],
 
     /*
-    | Request data kept with each occurrence. Bodies and cookies never are.
+    | What happened before an error, shown on its page: the last queries
+    | (their SQL, never the values), log lines, HTTP calls, queued jobs and
+    | mails of the request, job or command. Cache misses are off: noisy.
+    */
+    'breadcrumbs' => [
+        'enabled' => env('ERRORS_BREADCRUMBS', true),
+        'max' => 40,
+        'queries' => true,
+        'logs' => true,
+        'http' => true,
+        'jobs' => true,
+        'mail' => true,
+        'cache' => false,
+    ],
+
+    /*
+    | What an error's occurrences are counted by, for its breakdowns and the
+    | list's filters: release, environment, URL, browser, system, device and
+    | user always; add Context keys of your own (Context::add('tenant', …)).
+    */
+    'tags' => [
+        // 'tenant',
+    ],
+
+    /*
+    | Log messages at this level or above, logged without an exception
+    | (Log::error('Payout failed')), recorded as errors too. Null: off.
+    */
+    'logs' => env('ERRORS_LOG_LEVEL'),
+
+    /*
+    | Request data kept with each occurrence. Cookies never are; bodies only
+    | with body on.
     | Any key that looks like a secret is blanked everywhere: headers,
     | query strings, context. Words of five letters or more match anywhere in
     | a key (user_password); shorter ones as a whole word of it (api_key,
@@ -63,6 +95,8 @@ return [
     'request' => [
         'headers' => ['user-agent', 'referer', 'accept', 'content-type', 'accept-language'],
         'ip' => false,
+        // The form or JSON fields of a POST, PUT or PATCH, secrets blanked, up to 4 KB.
+        'body' => false,
     ],
 
     'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin', 'hash', 'jwt'],

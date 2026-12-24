@@ -96,6 +96,7 @@ final class Recorder
         private readonly Writer $writer,
         private readonly StackTrace $trace,
         private readonly Fingerprint $fingerprint,
+        private readonly Breadcrumbs $breadcrumbs,
     ) {
         $this->seen = new \WeakMap;
     }
@@ -160,6 +161,12 @@ final class Recorder
         }
     }
 
+    /** A URL with its secrets blanked, as stored anywhere: for breadcrumbs. */
+    public function redactUrl(string $url): string
+    {
+        return Text::clean($this->redactor()->url($url), 500);
+    }
+
     /** The job or scheduled task running failed: the next error reported belongs to it. */
     public function sourceFailed(): void
     {
@@ -192,10 +199,19 @@ final class Recorder
         $this->finished = array_pop($this->commands) ?? $this->finished;
     }
 
-    /** The queued job being run, until the worker moves on. */
-    public function job(?string $job): void
+    /** The queued job being run, until the worker moves on: its name, and where and which attempt it is. */
+    public function job(?string $job, ?string $connection = null, ?string $queue = null, ?int $attempt = null): void
     {
-        $this->job = $job === null ? null : 'job '.$job;
+        if ($job === null) {
+            $this->job = null;
+
+            return;
+        }
+
+        $where = implode('/', array_filter([$connection, $queue], fn ($part): bool => $part !== null && $part !== ''));
+        $details = array_filter([$where, $attempt !== null && $attempt > 1 ? 'attempt '.$attempt : null]);
+
+        $this->job = 'job '.$job.($details === [] ? '' : ' ('.implode(', ', $details).')');
     }
 
     /** The scheduled task being run, until it finishes. */
@@ -388,6 +404,11 @@ final class Recorder
         $frame = StackTrace::appFrame($frames);
         $message = mb_strimwidth($redactor->message(Text::clean(Fingerprint::message($e), 4000)), 0, 2000, '…');
 
+        $request = $this->request($redactor);
+        $userId = $this->userId();
+        $release = $this->release();
+        $environment = mb_substr((string) $this->app()->environment(), 0, 64);
+
         return new Report(
             fingerprint: $this->fingerprint->for($e, $frames),
             exception: Fingerprint::className($e),
@@ -398,18 +419,64 @@ final class Recorder
                 'exception' => Fingerprint::className($outer),
                 'message' => $message,
                 'trace' => $frames,
-                'request' => $this->request($redactor),
+                'request' => $request,
                 'context' => $this->context($redactor),
                 'previous' => $this->previous($e, $redactor),
-                'user_id' => $this->userId(),
+                'breadcrumbs' => $this->breadcrumbs->snapshot($redactor),
+                'user_id' => $userId,
                 'source' => $this->source(),
-                'release' => $this->release(),
-                'environment' => mb_substr((string) $this->app()->environment(), 0, 64),
+                'release' => $release,
+                'environment' => $environment,
                 'php' => PHP_VERSION,
                 'laravel' => $this->app()->version(),
             ],
             at: Carbon::now(),
+            tags: $this->tags($request, $userId, $release, $environment, $redactor),
         );
+    }
+
+    /**
+     * What an error's occurrences are counted by, for its breakdowns and the
+     * list's filters: release, environment, URL, browser, system, device,
+     * user, and the Context keys named in errors.tags.
+     *
+     * @param  array<string, mixed>|null  $request
+     * @return array<string, string>
+     */
+    private function tags(?array $request, ?string $userId, ?string $release, string $environment, Redactor $redactor): array
+    {
+        $http = $this->httpRequest();
+        $route = $http?->route();
+        $uri = is_object($route) && method_exists($route, 'uri') ? '/'.ltrim((string) $route->uri(), '/') : ($http === null ? null : '/'.ltrim($http->path(), '/'));
+
+        $tags = [
+            'release' => $release,
+            'environment' => $environment !== '' ? $environment : null,
+            'url' => $uri === null ? null : ($http?->method() ?? 'GET').' '.$uri,
+            'user' => $userId,
+        ];
+
+        if ($http !== null) {
+            $tags += UserAgent::describe($http->userAgent());
+        }
+
+        if (class_exists(Context::class)) {
+            foreach ((array) config('errors.tags', []) as $key) {
+                if (is_string($key) && ! $redactor->isSecret($key) && is_scalar($value = Context::get($key))) {
+                    $tags[$key] = (string) (is_bool($value) ? var_export($value, true) : $value);
+                }
+            }
+        }
+
+        $clean = [];
+
+        foreach ($tags as $key => $value) {
+            if ($value !== null && $value !== '') {
+                $clean[mb_substr((string) $key, 0, 32)] = Text::clean((string) $value, 200);
+            }
+        }
+
+        return $clean;
     }
 
     /**
@@ -475,7 +542,39 @@ final class Recorder
             'route' => is_object($route) && method_exists($route, 'getName') ? ($route->getName() ?? (method_exists($route, 'uri') ? $route->uri() : null)) : null,
             'headers' => $headers === [] ? null : $headers,
             'ip' => config('errors.request.ip') ? $request->ip() : null,
+            'body' => config('errors.request.body') ? $this->body($request, $redactor) : null,
         ], fn ($value): bool => $value !== null);
+    }
+
+    /**
+     * The request's form or JSON fields, when errors.request.body is on:
+     * secrets blanked, files by name, cut at 4 KB.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function body(Request $request, Redactor $redactor): ?array
+    {
+        if (in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
+            return null;
+        }
+
+        $fields = $request->isJson() ? (array) $request->json()->all() : $request->request->all();
+
+        foreach ($request->allFiles() as $name => $file) {
+            $fields[$name] = is_array($file) ? '[files]' : '[file: '.Text::clean($file->getClientOriginalName(), 120).']';
+        }
+
+        if ($fields === []) {
+            return null;
+        }
+
+        $fields = $redactor->values($fields);
+
+        if (strlen((string) json_encode($fields, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR)) > 4096) {
+            return ['…' => 'Body left out: over 4 KB.', 'keys' => array_slice(array_map(strval(...), array_keys($fields)), 0, 50)];
+        }
+
+        return $fields;
     }
 
     /**

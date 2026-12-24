@@ -37,10 +37,11 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 
 - **Nothing to run or pay for.** No service, agent, client key or JavaScript. The errors stay in your database, next to the data they're about.
 - **Groups like you would.** By where the error went through *your* code, not by its line or Laravel's frames, so a deploy doesn't scatter one bug into ten.
+- **Shows what led to it.** Breadcrumbs (the queries, logs, HTTP calls and jobs just before), and a breakdown of each error by release, URL, browser and the people it hit.
 - **Tells you when a fix didn't hold.** A resolved error that comes back reopens as *Back again*, with the release it came back on, and you get an email.
-- **Safe by default.** Query errors keep their SQL without the bound values; tokens are blanked in URLs, headers, context and messages; no bodies or cookies.
+- **Safe by default.** Query errors keep their SQL without the bound values; tokens are blanked in URLs, headers, context and messages; no bodies unless you ask, never cookies.
 - **Never slows a request.** Written after the response, rate-limited, and it never throws.
-- **Small.** No dependencies beyond Laravel, three tables, and it all reads in an afternoon.
+- **Small.** No dependencies beyond Laravel, four tables, and it all reads in an afternoon.
 
 <p align="center">
   <img src="art/error-dark.webp" alt="An error's page in dark mode: its message, counts, trend, the exception that caused it and the stack trace with the app's code" width="600">
@@ -52,21 +53,79 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 
 **One row per error**, however often it happens. Errors are grouped by the exception's class and the first place in **your** code it went through: the file and the function, not the line, so an edit above it doesn't make it a new error. Laravel's own frames don't count, so a broken view is grouped under its Blade file, not under the line of Laravel that rendered it. An error that never touches your code (a scheduled command that failed in its own process, a driver that can't connect) is grouped by its message, with numbers, ids and quoted values taken out.
 
-**For each error:** how many times, a count per day, first and last seen, the last release, and whether it's open, resolved or ignored.
+**For each error:** how many times and how many people, a count per day, first and last seen, the last release, whether it's open, resolved or ignored, and a [breakdown](#breakdowns-and-filters) by release, environment, URL, browser, system and device.
 
 **The last 20 occurrences**, each with:
 
 - the stack trace, your own frames picked out with a few lines of their code, each [a link to your editor or your repository](#links-to-your-editor-and-your-code);
 - what caused it: the exceptions it wraps (*Caused by*), each with its message and where your code was;
+- [breadcrumbs](#breadcrumbs): what the request, job or command did just before;
 - the request: method, URL, route, a few safe headers;
 - the signed-in user's id (only if already loaded: it never queries for one);
-- what was running: `GET /checkout`, `artisan shop:sync`, `job App\Jobs\SendInvoice`, `schedule news:fetch`;
+- what was running: `GET /checkout`, `artisan shop:sync`, `job App\Jobs\SendInvoice (redis/emails, attempt 2)`, `schedule news:fetch`;
+- the browser, system and device, read from the user agent (by [Laravel Device](https://github.com/Ruvelo/laravel-device) when it's installed);
 - the release (the git commit, read from `.git`), the environment, PHP and Laravel versions;
 - whatever the app put in Laravel's [`Context`](https://laravel.com/docs/context).
 
-**Never recorded:** request bodies, cookies, or headers other than a short safe list. Anything named like a password, token, secret, key, session, hash or card is blanked wherever it appears: in the URL's query and path (`/reset-password/{token}`), the headers, the context, and in messages (`Bearer …`, `mysql://user:password@…`, `token=…`). A query error keeps the database's message and the SQL with its `?` placeholders, never the values that were bound, so a failed insert doesn't store a customer's email or password hash. IP addresses only if you turn them on.
+**Never recorded:** cookies, headers other than a short safe list, and request bodies unless you [turn them on](#request-bodies). Anything named like a password, token, secret, key, session, hash or card is blanked wherever it appears: in the URL's query and path (`/reset-password/{token}`), the headers, the context, and in messages (`Bearer …`, `mysql://user:password@…`, `token=…`). A query error keeps the database's message and the SQL with its `?` placeholders, never the values that were bound, so a failed insert doesn't store a customer's email or password hash. IP addresses only if you turn them on.
 
 **Not errors:** 404s, validation failures, authentication and authorisation, CSRF, rate limits and any HTTP error below 500, plus Laravel's own `dontReport` list and yours.
+
+## Breadcrumbs
+
+What happened just before the error, oldest first, with how long before it:
+
+```
+-48.2 ms  route  POST /checkout/{order}
+-41.0 ms  query  select * from "orders" where "id" = ? limit 1
+-12.7 ms  http   POST https://api.stripe.com/v1/charges   status=402
+ -3.1 ms  log    Charge declined for order
+   0 ms   error  CardDeclined
+```
+
+The route, database queries (the SQL with its `?` placeholders, never the values), log messages, outgoing HTTP calls, queued jobs and sent mail, up to the last 40. They start afresh with each request, job and command, so a queue worker's crumbs are the current job's. They're redacted like everything else (`?api_key=[redacted]`), and the package's own queries aren't among them.
+
+Add your own wherever they'd help:
+
+```php
+Errors::breadcrumb('payment', 'Charging the card', ['gateway' => 'stripe']);
+```
+
+Each source can be switched off in `errors.breadcrumbs`, and cache misses switched on; `ERRORS_BREADCRUMBS=false` turns them all off.
+
+## Breakdowns and filters
+
+Every occurrence is tagged with its release, environment, URL (the route, `GET /orders/{order}`), browser, system and device, and the signed-in user. An error's page shows how they split, *Firefox 133: 66.7 %*, and how many people it hit; each value links to the list filtered by it.
+
+The list filters by when errors were last seen (24 hours, 7 days, 30 days), by environment and release, and by any tag (`/errors?tag=browser:Safari+18`), and sorts by the people hit.
+
+To tag errors with your own values, name the [`Context`](https://laravel.com/docs/context) keys in the config:
+
+```php
+'tags' => ['tenant', 'plan'],
+```
+
+An error keeps at most 100 values per tag, and counts up to 10,000 people.
+
+## Log messages as errors
+
+`Log::error('Stock sync failed')` with no exception isn't reported to Laravel's exception handler, so by default it isn't an error here either. To record log messages at a level and above:
+
+```
+ERRORS_LOG_LEVEL=error
+```
+
+They're grouped by their wording with numbers, ids and quoted values taken out (*Payment for order 1234 timed out* and *…5678…* are one error), and their trace leads to the line that logged them. A message logged with an exception (`Log::error('...', ['exception' => $e])`) is left to that exception.
+
+## Request bodies
+
+Off by default. To keep the body of a request that failed, for POST, PUT, PATCH and DELETE:
+
+```php
+'request' => ['body' => true],
+```
+
+Form and JSON fields are redacted like the rest (`password`, `card_number`, `token` …), files are kept as their name, and a body over 4 KB is kept as its keys only.
 
 ## Staying out of the way
 
@@ -203,12 +262,14 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_DB_CONNECTION` | the default | The connection for the error tables |
 | `ERRORS_RELEASE` | the git commit | The release each error is tagged with |
 | `ERRORS_RATE_LIMIT` | `300` | Writes a minute, at most |
+| `ERRORS_BREADCRUMBS` | `true` | [Breadcrumbs](#breadcrumbs) |
+| `ERRORS_LOG_LEVEL` | | [Log messages](#log-messages-as-errors) at this level and above are errors |
 | `ERRORS_PATH` | `errors` | Where the pages are; empty for none |
 | `ERRORS_API_ENABLED`, `ERRORS_API_TOKEN` | off | The JSON feed |
 | `ERRORS_EDITOR`, `ERRORS_EDITOR_PATH` | `app.editor` | [Links to your editor](#links-to-your-editor-and-your-code) |
 | `ERRORS_REPOSITORY`, `ERRORS_SOURCE_URL` | | Links to your code, and Create issue |
 
-In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs, the words that mark a secret, the notification channels and cooldown, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
+In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
 
 ## For developers
 
@@ -276,6 +337,7 @@ The package ships guidelines for [Laravel Boost](https://github.com/laravel/boos
 | Made for | Production errors | Production errors, and more | Production monitoring | Local debugging | Production metrics |
 | Grouping, resolve, *Back again* | Yes | Yes | Yes | No | No |
 | Trace, request and context per occurrence | Last 20 per error | Yes | Yes | Every request | No |
+| Breadcrumbs, breakdown by tag, people hit | Yes | Yes | Partly | No | No |
 | Alerts | Mail, your users' channels | Many integrations | Yes | No | No |
 | Front-end errors, performance tracing | No | Yes | Performance | No | Slow requests, queries |
 | To set up | `composer require` | An account and a key | An account and an agent | `composer require` | `composer require` |

@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $resolved_at
  * @property Carbon|null $regressed_at
  * @property Carbon|null $notified_at
+ * @property int $users People it hit, when signed in (from 1.2)
  * @property string|null $last_release
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -50,6 +51,7 @@ class Issue extends Model
         'resolved_at' => 'datetime',
         'regressed_at' => 'datetime',
         'notified_at' => 'datetime',
+        'users' => 'integer',
     ];
 
     public function getConnectionName(): ?string
@@ -63,6 +65,41 @@ class Issue extends Model
     public function occurrenceRecords(): HasMany
     {
         return $this->hasMany(Occurrence::class, 'issue_id');
+    }
+
+    /**
+     * How the error's occurrences split by each tag, the most common values
+     * first: release, url, browser, os, device, environment and your own.
+     * Users are counted, not listed.
+     *
+     * @return array<string, list<array{value: string, count: int, share: float}>>
+     */
+    public function breakdown(int $top = 5): array
+    {
+        try {
+            $rows = $this->getConnection()->table('error_tags')
+                ->where('issue_id', $this->id)
+                ->where('key', '!=', 'user')
+                ->orderByDesc('count')
+                ->get(['key', 'value', 'count']);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $groups[(string) $row->key][] = ['value' => (string) $row->value, 'count' => (int) $row->count];
+        }
+
+        $order = ['release', 'environment', 'url', 'browser', 'os', 'device'];
+        uksort($groups, fn (string $a, string $b): int => [array_search($a, $order, true) === false ? 99 : array_search($a, $order, true), $a] <=> [array_search($b, $order, true) === false ? 99 : array_search($b, $order, true), $b]);
+
+        return array_map(function (array $values) use ($top): array {
+            $total = max(1, array_sum(array_column($values, 'count')));
+
+            return array_map(fn (array $value): array => $value + ['share' => round($value['count'] / $total * 100, 1)], array_slice($values, 0, $top));
+        }, $groups);
     }
 
     /** The class without its namespace: QueryException. */

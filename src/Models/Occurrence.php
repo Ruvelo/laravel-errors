@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $request
  * @property array<string, mixed>|null $context
  * @property list<array{exception: string, message: string, where: string}>|null $previous
+ * @property list<array{t: float, category: string, message: string, level: string, data?: array<string, scalar|null>}>|null $breadcrumbs
+ * @property array<string, string>|null $tags
  * @property string|null $user_id
  * @property string|null $source
  * @property string|null $release
@@ -42,6 +44,8 @@ class Occurrence extends Model
         'request' => 'array',
         'context' => 'array',
         'previous' => 'array',
+        'breadcrumbs' => 'array',
+        'tags' => 'array',
     ];
 
     public function getConnectionName(): ?string

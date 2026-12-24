@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Assert as PHPUnit;
+use Ruvelo\Errors\Capture\Breadcrumbs;
 use Ruvelo\Errors\Capture\Fingerprint;
 use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Models\Issue;
@@ -23,6 +24,17 @@ class Errors
         private readonly Notifier $notifier,
         private readonly Writer $writer,
     ) {}
+
+    /**
+     * Adds a breadcrumb: something that happened, kept with the next error
+     * of this request, job or command.
+     *
+     * @param  array<string, mixed>  $data  Scalars only are kept
+     */
+    public function breadcrumb(string $category, string $message, array $data = [], string $level = 'info'): void
+    {
+        app(Breadcrumbs::class)->add($category, $message, $data, $level);
+    }
 
     /**
      * Records an exception you caught, as report() would. Laravel's report()
@@ -108,7 +120,7 @@ class Errors
      * fingerprint, exception, message, where, occurrences, first_seen,
      * last_seen, status, regressed and url.
      *
-     * @return list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, url: string|null}>
+     * @return list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, users: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, url: string|null}>
      */
     public function feed(int $limit = 200, ?string $status = null): array
     {
@@ -123,6 +135,7 @@ class Errors
                 'message' => $issue->message,
                 'where' => $issue->location(),
                 'occurrences' => $issue->occurrences,
+                'users' => (int) ($issue->users ?? 0),
                 'first_seen' => $issue->first_seen_at?->toIso8601String(),
                 'last_seen' => $issue->last_seen_at?->toIso8601String(),
                 'status' => $issue->status,

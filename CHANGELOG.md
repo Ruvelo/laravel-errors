@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+Run `php artisan migrate`: one migration (two columns on occurrences, one on errors, and an `error_tags` table). Until it has run, errors are recorded as before.
+
+### Added
+
+- **Breadcrumbs**: the route, queries (SQL only), log messages, HTTP calls, queued jobs and mail before an error, with their timing; reset per request, job and command; redacted; `Errors::breadcrumb()` for your own. `ERRORS_BREADCRUMBS`, and per source in `errors.breadcrumbs`.
+- **Breakdowns**: occurrences are tagged with release, environment, URL, browser, system, device and user, and an error's page shows how they split. Your own tags from `Context` keys named in `errors.tags`.
+- **People hit**: a count per error, on its page, in the list (sort by it), the feed and `errors:show`.
+- **Filters** on the list: last seen within 24 hours, 7 or 30 days, environment, release, and any tag.
+- **Log messages as errors**, opt-in: `ERRORS_LOG_LEVEL=error` records `Log::error()` calls with no exception, grouped by wording.
+- **Request bodies**, opt-in: `errors.request.body` keeps a failed request's form or JSON fields, redacted, files by name, keys only past 4 KB.
+- Job sources say the connection, queue and attempt: `job App\Jobs\SendInvoice (redis/emails, attempt 2)`.
+- Copy as Markdown includes the browser, the system and the last breadcrumbs.
+- With [Laravel Device](https://github.com/Ruvelo/laravel-device) installed, it reads browsers and devices; otherwise a few rules do.
+
 ## [1.1.0] - 2026-12-24
 
 Run `php artisan migrate`: two small migrations (a column and, on PostgreSQL and SQLite, an index).
@@ -68,6 +84,7 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Ruvelo/laravel-errors/releases/tag/v1.0.0

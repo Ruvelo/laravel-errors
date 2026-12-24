@@ -7,6 +7,8 @@ namespace App\Jobs;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 class SendDunningEmail implements ShouldQueue
@@ -17,6 +19,9 @@ class SendDunningEmail implements ShouldQueue
 
     public function handle(): void
     {
+        $number = DB::table('invoices')->where('id', $this->invoice)->value('number');
+        Log::warning("Invoice {$number} is 14 days overdue");
+
         throw new TransportException('Connection could not be established with host "smtp.postmark.test:587": stream_socket_client(): Unable to connect (Connection refused)');
     }
 }

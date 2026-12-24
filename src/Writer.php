@@ -27,7 +27,13 @@ final class Writer
 {
     private const DROPPED_KEY = 'ruvelo-errors:dropped';
 
-    private ?bool $hasPrevious = null;
+    /** @var array<string, bool> Columns and tables added after 1.0, once looked for */
+    private array $schema = [];
+
+    /** At most this many values a tag keeps per error; users are counted up to USERS. */
+    private const TAG_VALUES = 100;
+
+    public const USERS = 10000;
 
     public function __construct(
         private readonly Cache $cache,
@@ -45,6 +51,7 @@ final class Writer
             [$issue, $change] = $this->issue($report);
 
             $this->countDay($issue, $report);
+            $this->countTags($issue, $report);
 
             if ($change !== 'ignored') {
                 $this->occurrence($issue, $report);
@@ -201,11 +208,13 @@ final class Writer
 
     private function occurrence(Issue $issue, Report $report): void
     {
-        $occurrence = $report->occurrence;
+        $occurrence = $report->occurrence + ['tags' => $report->tags === [] ? null : $report->tags];
 
-        // Added in 1.1: written once its migration has run.
-        if (! $this->hasPreviousColumn($issue)) {
-            unset($occurrence['previous']);
+        // Added after 1.0: written once their migrations have run.
+        foreach (['previous', 'breadcrumbs', 'tags'] as $column) {
+            if (! $this->has($issue, 'error_occurrences', $column)) {
+                unset($occurrence[$column]);
+            }
         }
 
         Occurrence::query()->create(['issue_id' => $issue->id, 'created_at' => $report->at] + $occurrence);
@@ -224,9 +233,51 @@ final class Writer
         }
     }
 
-    private function hasPreviousColumn(Issue $issue): bool
+    private function has(Issue $issue, string $table, ?string $column = null): bool
     {
-        return $this->hasPrevious ??= $issue->getConnection()->getSchemaBuilder()->hasColumn('error_occurrences', 'previous');
+        $schema = $issue->getConnection()->getSchemaBuilder();
+
+        return $this->schema[$table.'.'.$column] ??= $column === null ? $schema->hasTable($table) : $schema->hasColumn($table, $column);
+    }
+
+    /**
+     * Counts the occurrence under each of its tags. A value new to the error
+     * is added while the tag has fewer than TAG_VALUES; a new user also adds
+     * to the error's count of people it hit.
+     */
+    private function countTags(Issue $issue, Report $report): void
+    {
+        if ($report->tags === [] || ! $this->has($issue, 'error_tags')) {
+            return;
+        }
+
+        $db = $this->db($issue);
+
+        foreach ($report->tags as $key => $value) {
+            $row = $db->table('error_tags')->where('issue_id', $issue->id)->where('key', $key)->where('value', $value);
+
+            if ($row->clone()->increment('count', $report->count, ['last_seen_at' => $report->at]) > 0) {
+                continue;
+            }
+
+            $limit = $key === 'user' ? self::USERS : self::TAG_VALUES;
+
+            if ($db->table('error_tags')->where('issue_id', $issue->id)->where('key', $key)->count() >= $limit) {
+                continue;
+            }
+
+            try {
+                $db->table('error_tags')->insert(['issue_id' => $issue->id, 'key' => $key, 'value' => $value, 'count' => $report->count, 'last_seen_at' => $report->at]);
+            } catch (QueryException) {
+                $row->clone()->increment('count', $report->count, ['last_seen_at' => $report->at]);
+
+                continue;
+            }
+
+            if ($key === 'user' && $this->has($issue, 'error_issues', 'users')) {
+                Issue::query()->whereKey($issue->getKey())->increment('users');
+            }
+        }
     }
 
     private function db(Issue $issue): ConnectionInterface

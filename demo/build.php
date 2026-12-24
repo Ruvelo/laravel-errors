@@ -35,7 +35,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Orchestra\Testbench\Foundation\Application;
@@ -95,7 +97,22 @@ config()->set('errors.notifications.mail', []);
 config()->set('errors.request.headers', ['user-agent', 'referer', 'accept-language']);
 // Halyard's frames link to its code in this repository (an app would set errors.links.repository).
 config()->set('errors.links.source', REPO.'/blob/main/demo/halyard/{file}#L{line}');
+config()->set('errors.tags', ['tenant']);
+config()->set('errors.request.body', true);
+config()->set('logging.default', 'null');
 Artisan::call('migrate', ['--force' => true]);
+
+// Halyard's own tables, for the queries in its breadcrumbs.
+DB::statement('create table invoices (id integer primary key, number varchar, customer_id integer, total integer)');
+DB::statement('create table customers (id integer primary key, name varchar, stripe_id varchar)');
+foreach (range(4100, 4899) as $id) {
+    DB::table('invoices')->insert(['id' => $id, 'number' => 'HAL-'.$id, 'customer_id' => $id % 400 + 1, 'total' => 129_00]);
+}
+foreach (range(1, 400) as $id) {
+    DB::table('customers')->insert(['id' => $id, 'name' => 'Customer '.$id, 'stripe_id' => 'cus_'.substr(md5((string) $id), 0, 12)]);
+}
+// Stripe answers the customer lookup, then times out on the charge (App\Services\Stripe).
+Http::fake(['api.stripe.com/*' => Http::response(['id' => 'cus_demo', 'object' => 'customer'])]);
 
 // The demo is public: everyone may look.
 Gate::define('viewErrors', fn ($user = null): bool => true);
@@ -119,19 +136,20 @@ app(Schedule::class)->call(new ReconcilePayouts)->dailyAt('06:00')->name('payout
 $http = $app->make(HttpKernel::class);
 $tenants = ['acme-shipping', 'northwind', 'blue-harbour', 'kestrel-labs', 'orchard-co'];
 $agents = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
 ];
 mt_srand(2026);
 
-$visit = function (string $method, string $uri, ?int $user = null) use ($http, $tenants, $agents): void {
+$visit = function (string $method, string $uri, ?int $user = null, array $body = []) use ($http, $tenants, $agents): void {
     Context::flush();
     Context::add('tenant', $tenants[mt_rand(0, count($tenants) - 1)]);
 
     $user === null ? Auth::forgetGuards() : Auth::guard('web')->setUser(new GenericUser(['id' => $user]));
 
-    $request = Request::create(HOST.$uri, $method, server: [
+    $request = Request::create(HOST.$uri, $method, $body, server: [
         'HTTP_USER_AGENT' => $agents[mt_rand(0, count($agents) - 1)],
         'HTTP_REFERER' => HOST.'/dashboard',
         'HTTP_ACCEPT_LANGUAGE' => 'en-GB,en;q=0.9',
@@ -141,6 +159,8 @@ $visit = function (string $method, string $uri, ?int $user = null) use ($http, $
 
     $response = $http->handle($request);
     $http->terminate($request, $response);
+    // As in a worker: the jobs and tasks that run next aren't part of this request.
+    app()->forgetInstance('request');
 };
 
 // The demo's clock stops at 09:41 on Monday 21 December.
@@ -183,7 +203,7 @@ foreach ($days as $n => $day) {
     if ($day <= '2026-12-12' || $today) {
         foreach (range(1, $today ? 3 : 4) as $i) {
             $at($day, $today ? 9 : mt_rand(9, 18), mt_rand(0, 59));
-            $visit('POST', '/checkout/growth', mt_rand(1, 400));
+            $visit('POST', '/checkout/growth', mt_rand(1, 400), ['plan' => 'growth', 'seats' => mt_rand(2, 12), 'coupon' => 'WINTER26', 'card_token' => 'tok_'.mt_rand()]);
         }
     }
     if ($day === '2026-12-13') {
@@ -255,20 +275,81 @@ $fetch = function (string $uri) use ($http): string {
 };
 
 /** The app's links, as the static site's paths. */
-$staticLinks = function (string $html): string {
+// A list URL's static path: its status, then one filter, then its sort.
+// The static demo filters by one thing at a time; an app combines them.
+function listPath(array $query): string
+{
+    $slug = fn (string $value): string => trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($value)), '-');
+    $path = in_array($query['status'] ?? 'open', ['resolved', 'ignored', 'all'], true) ? $query['status'].'/' : '';
+
+    foreach (['period', 'environment', 'release', 'tag'] as $key) {
+        if (is_string($query[$key] ?? null) && $query[$key] !== '') {
+            $path .= $key.'-'.$slug($query[$key]).'/';
+
+            break;
+        }
+    }
+
+    return $path.match ($query['sort'] ?? '') {
+        'count' => 'by-count/',
+        'users' => 'by-people/',
+        default => '',
+    };
+}
+
+// The list's URL for that path, with the one filter it keeps.
+function listUri(array $query): string
+{
+    $kept = array_intersect_key($query, array_flip(['status', 'sort']));
+
+    foreach (['period', 'environment', 'release', 'tag'] as $key) {
+        if (is_string($query[$key] ?? null) && $query[$key] !== '') {
+            $kept[$key] = $query[$key];
+
+            break;
+        }
+    }
+
+    return $kept === [] ? '' : '?'.http_build_query($kept);
+}
+
+// Pages the links point to, rendered as they're found.
+$queue = [];
+
+$staticLinks = function (string $html) use (&$queue): string {
     $html = str_replace(HOST.'/', '/', $html);
 
-    $html = (string) preg_replace_callback('#href="/'.PATH.'(/(\d+))?(\?[^"]*)?"#', function (array $m): string {
+    $html = (string) preg_replace_callback('#href="/'.PATH.'(/(\d+))?(\?[^"]*)?"#', function (array $m) use (&$queue): string {
         parse_str(html_entity_decode(ltrim($m[3] ?? '', '?')), $query);
 
         if (($m[2] ?? '') !== '') {
             return 'href="/'.PATH.'/'.$m[2].'/'.(isset($query['occurrence']) ? 'occurrence-'.$query['occurrence'].'/' : '').'"';
         }
 
-        $status = in_array($query['status'] ?? 'open', ['resolved', 'ignored', 'all'], true) ? $query['status'].'/' : '';
+        $path = listPath($query);
+        $queue[$path] ??= listUri($query);
 
-        return 'href="/'.PATH.'/'.$status.(($query['sort'] ?? '') === 'count' ? 'by-count/' : '').'"';
+        return 'href="/'.PATH.'/'.$path.'"';
     }, $html);
+
+    // Each filter's choices, as the demo's script turns them into paths.
+    if (preg_match('#<form[^>]*class="filters".*?</form>#s', $html, $form) === 1) {
+        preg_match_all('#<input type="hidden" name="(status|sort|tag)" value="([^"]*)"#', $form[0], $hidden, PREG_SET_ORDER);
+        $base = [];
+        foreach ($hidden as [, $name, $value]) {
+            $base[$name] = html_entity_decode($value);
+        }
+        unset($base['tag']);
+
+        preg_match_all('#<select name="(\w+)".*?</select>#s', $form[0], $selects, PREG_SET_ORDER);
+        foreach ($selects as [$select, $name]) {
+            preg_match_all('#<option value="([^"]*)"#', $select, $options);
+            foreach ($options[1] as $value) {
+                $query = $base + [$name => html_entity_decode($value)];
+                $queue[listPath($query)] ??= listUri($query);
+            }
+        }
+    }
 
     return $html;
 };
@@ -287,6 +368,17 @@ $demoCss = '<style>'
 $demoScript = <<<'HTML'
 <script>
 document.querySelectorAll('.actions form button').forEach(b => { b.disabled = true; b.title = 'Read-only demo'; });
+const slug = v => v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+document.querySelectorAll('form.filters select').forEach(select => {
+    select.removeAttribute('onchange');
+    select.addEventListener('change', () => {
+        const form = select.form, status = form.querySelector('[name=status]').value, sort = (form.querySelector('[name=sort]') || {}).value;
+        let path = ['resolved', 'ignored', 'all'].includes(status) ? status + '/' : '';
+        if (select.value !== '') path += select.name + '-' + slug(select.value) + '/';
+        path += sort === 'count' ? 'by-count/' : sort === 'users' ? 'by-people/' : '';
+        location.href = '/__PATH__/' + path;
+    });
+});
 const search = document.querySelector('form[role=search]');
 if (search) {
     search.addEventListener('submit', e => e.preventDefault());
@@ -297,6 +389,7 @@ if (search) {
 }
 </script>
 HTML;
+$demoScript = str_replace('__PATH__', PATH, $demoScript);
 
 $write = function (string $root, string $path, string $html, bool $withBanner = true) use ($staticLinks, $demoCss, $demoScript, $bannerHtml): void {
     $html = $staticLinks($html);
@@ -315,11 +408,7 @@ $write = function (string $root, string $path, string $html, bool $withBanner = 
     file_put_contents($file, $html);
 };
 
-$pages = [];
-foreach (['' => '', 'resolved/' => '?status=resolved', 'ignored/' => '?status=ignored', 'all/' => '?status=all'] as $path => $query) {
-    $pages[$path] = $query;
-    $pages[$path.'by-count/'] = ($query === '' ? '?' : $query.'&').'sort=count';
-}
+$pages = ['' => '', 'resolved/' => '?status=resolved', 'ignored/' => '?status=ignored', 'all/' => '?status=all'];
 
 foreach (Issue::query()->with('occurrenceRecords')->get() as $issue) {
     $pages[$issue->id.'/'] = '/'.$issue->id;
@@ -328,11 +417,23 @@ foreach (Issue::query()->with('occurrenceRecords')->get() as $issue) {
     }
 }
 
-foreach ($pages as $path => $uri) {
+$queue = $pages;
+$rendered = [];
+while ($queue !== []) {
+    $path = array_key_first($queue);
+    $uri = $queue[$path];
+    unset($queue[$path]);
+
+    if (isset($rendered[$path])) {
+        continue;
+    }
+    $rendered[$path] = true;
+
     $html = $fetch($uri);
     $write($site, $path, $html);
     $shots === null || $write($shots, $path, $html, false);
 }
+$pages = $rendered;
 
 // The alert for the error that came back, as the package sends it.
 $stripe = Issue::query()->where('exception', 'Illuminate\Http\Client\ConnectionException')->firstOrFail();
