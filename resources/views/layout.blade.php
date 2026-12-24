@@ -76,6 +76,7 @@
         .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         .actions form { margin: 0; }
         .message-box { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; }
+        .chain { list-style: none; margin: 0; padding: 0; } .chain li { margin: 0 0 14px; } .chain .message-box { margin-top: 6px; }
         .frames { border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); overflow: hidden; }
         .frame { border-top: 1px solid var(--errors-line); }
         .frame:first-child { border-top: 0; }

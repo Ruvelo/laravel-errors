@@ -13,6 +13,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use PDOException;
 use Ruvelo\Errors\Writer;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -398,6 +400,7 @@ final class Recorder
                 'trace' => $frames,
                 'request' => $this->request($redactor),
                 'context' => $this->context($redactor),
+                'previous' => $this->previous($e, $redactor),
                 'user_id' => $this->userId(),
                 'source' => $this->source(),
                 'release' => $this->release(),
@@ -407,6 +410,37 @@ final class Recorder
             ],
             at: Carbon::now(),
         );
+    }
+
+    /**
+     * The exceptions this one was thrown because of, closest first: the
+     * "Caused by" a wrapped error hides behind. A query error's driver
+     * exception is left out: its message is the query error's, with the
+     * bound values.
+     *
+     * @return list<array{exception: string, message: string, where: string}>|null
+     */
+    private function previous(Throwable $e, Redactor $redactor): ?array
+    {
+        $chain = [];
+
+        for ($outer = $e, $inner = $e->getPrevious(); $inner !== null && count($chain) < 5; $outer = $inner, $inner = $inner->getPrevious()) {
+            if ($outer instanceof QueryException && $inner instanceof PDOException) {
+                continue;
+            }
+
+            $frame = $this->trace->firstAppFrame($inner);
+
+            $chain[] = [
+                'exception' => Fingerprint::className($inner),
+                'message' => mb_strimwidth($redactor->message(Text::clean(Fingerprint::message($inner), 2000)), 0, 1000, '…'),
+                'where' => Text::clean($frame === null
+                    ? $this->relative($inner->getFile()).':'.$inner->getLine()
+                    : $frame['file'].($frame['line'] ? ':'.$frame['line'] : ''), 500),
+            ];
+        }
+
+        return $chain === [] ? null : $chain;
     }
 
     private function redactor(): Redactor

@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
 final class Report
 {
     /**
-     * @param  array{exception: string, message: string, trace: list<Frame>, request: array<string, mixed>|null, context: array<string, mixed>|null, user_id: string|null, source: string|null, release: string|null, environment: string|null, php: string, laravel: string}  $occurrence
+     * @param  array{exception: string, message: string, trace: list<Frame>, request: array<string, mixed>|null, context: array<string, mixed>|null, previous: list<array{exception: string, message: string, where: string}>|null, user_id: string|null, source: string|null, release: string|null, environment: string|null, php: string, laravel: string}  $occurrence
      */
     public function __construct(
         public readonly string $fingerprint,

@@ -8,8 +8,10 @@ use Illuminate\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use PDOException;
 use RuntimeException;
 use Ruvelo\Errors\Capture\Fingerprint;
@@ -192,5 +194,44 @@ final class CaptureSafetyTest extends TestCase
 
         $this->assertSame(0, Issue::query()->count());
         Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $message === 'Ruvelo Errors could not record an error' && str_contains($context['reason'], 'A broken callback'))->once();
+    }
+
+    public function test_the_chain_of_causes_is_kept_without_the_drivers_values(): void
+    {
+        $driver = new PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'maya@halyard.test' for key 'users_email_unique'");
+        $query = new QueryException('mysql', 'insert into users (email) values (?)', ['maya@halyard.test'], $driver);
+        $outer = new RuntimeException('Could not sign Maya up', 0, new \LogicException('Signup failed', 0, $query));
+
+        $this->reportNow($outer);
+
+        $previous = Occurrence::query()->firstOrFail()->previous;
+
+        $this->assertIsArray($previous);
+        $this->assertCount(2, $previous);
+        $this->assertSame(\LogicException::class, $previous[0]['exception']);
+        $this->assertSame('Signup failed', $previous[0]['message']);
+        $this->assertStringContainsString('tests/Feature/CaptureSafetyTest.php:', $previous[0]['where']);
+        $this->assertSame(QueryException::class, $previous[1]['exception']);
+        $this->assertStringContainsString('(SQL: insert into users (email) values (?))', $previous[1]['message']);
+        $this->assertStringNotContainsString('maya@halyard.test', (string) json_encode($previous));
+
+        Gate::define('viewErrors', fn ($user = null): bool => true);
+        $this->get('/errors/'.Issue::query()->firstOrFail()->id)->assertSee('Caused by')->assertSee('Signup failed');
+    }
+
+    public function test_an_error_with_no_cause_has_none(): void
+    {
+        $this->reportNow(new RuntimeException('alone'));
+
+        $this->assertNull(Occurrence::query()->firstOrFail()->previous);
+    }
+
+    public function test_an_app_that_has_not_migrated_yet_still_records(): void
+    {
+        Schema::table('error_occurrences', fn ($table) => $table->dropColumn('previous'));
+
+        $this->reportNow(new RuntimeException('Before the migration', 0, new \LogicException('cause')));
+
+        $this->assertSame(1, Occurrence::query()->count());
     }
 }

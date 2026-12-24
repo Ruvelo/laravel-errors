@@ -49,6 +49,15 @@
             <div class="message-box">{{ $occurrence->message }}</div>
         @endif
 
+        @if (! empty($occurrence->previous))
+            <h2>Caused by</h2>
+            <ol class="chain">
+                @foreach ($occurrence->previous as $cause)
+                    <li><span class="mono">{{ $cause['exception'] }}</span>@if (($cause['where'] ?? '') !== '')<span class="muted mono"> · {{ $cause['where'] }}</span>@endif<div class="message-box">{{ $cause['message'] }}</div></li>
+                @endforeach
+            </ol>
+        @endif
+
         <h2>Stack trace</h2>
         @php($frames = $occurrence->trace ?? [])
         @php($groups = [])

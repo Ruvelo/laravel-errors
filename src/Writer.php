@@ -27,6 +27,8 @@ final class Writer
 {
     private const DROPPED_KEY = 'ruvelo-errors:dropped';
 
+    private ?bool $hasPrevious = null;
+
     public function __construct(
         private readonly Cache $cache,
         private readonly Dispatcher $events,
@@ -199,7 +201,14 @@ final class Writer
 
     private function occurrence(Issue $issue, Report $report): void
     {
-        Occurrence::query()->create(['issue_id' => $issue->id, 'created_at' => $report->at] + $report->occurrence);
+        $occurrence = $report->occurrence;
+
+        // Added in 1.1: written once its migration has run.
+        if (! $this->hasPreviousColumn($issue)) {
+            unset($occurrence['previous']);
+        }
+
+        Occurrence::query()->create(['issue_id' => $issue->id, 'created_at' => $report->at] + $occurrence);
 
         $keep = max(1, (int) config('errors.occurrences_per_issue', 20));
 
@@ -213,6 +222,11 @@ final class Writer
         if ($old->isNotEmpty()) {
             Occurrence::query()->whereKey($old->all())->delete();
         }
+    }
+
+    private function hasPreviousColumn(Issue $issue): bool
+    {
+        return $this->hasPrevious ??= $issue->getConnection()->getSchemaBuilder()->hasColumn('error_occurrences', 'previous');
     }
 
     private function db(Issue $issue): ConnectionInterface
