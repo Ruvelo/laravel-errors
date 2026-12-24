@@ -27,7 +27,7 @@ final class IssuesController extends Controller
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
-                $query->where(fn ($query) => $query->where('exception', 'like', $like)->orWhere('message', 'like', $like)->orWhere('file', 'like', $like));
+                $query->where(fn ($query) => $query->whereLike('exception', $like)->orWhereLike('message', $like)->orWhereLike('file', $like));
             })
             ->orderByDesc($sort)
             ->orderByDesc('id')

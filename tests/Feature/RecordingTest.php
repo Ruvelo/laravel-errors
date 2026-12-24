@@ -294,4 +294,35 @@ final class RecordingTest extends TestCase
         $this->assertSame(1, Errors::countSince(now()->subDay()));
         $this->assertSame(2, Errors::recent(now()->subDay())[0]['occurrences']);
     }
+
+    public function test_invalid_utf8_is_stored_cleaned_not_lost(): void
+    {
+        Context::add('upload', "name-\xC3\x28.csv");
+
+        $this->reportNow(new RuntimeException("Could not parse \xB1\x31 row\x00 7"));
+
+        $issue = $this->onlyIssue();
+        $this->assertTrue(mb_check_encoding($issue->message, 'UTF-8'));
+        $this->assertStringStartsWith('Could not parse', $issue->message);
+        $this->assertStringContainsString('row 7', $issue->message);
+
+        $context = $issue->occurrenceRecords()->firstOrFail()->context;
+        $this->assertIsArray($context);
+        $this->assertTrue(mb_check_encoding((string) $context['upload'], 'UTF-8'));
+    }
+
+    public function test_a_huge_message_and_context_are_bounded(): void
+    {
+        Context::add('rows', array_map(fn (int $i): string => str_repeat('x', 900).$i, range(1, 100)));
+
+        $this->reportNow(new RuntimeException(str_repeat('Long message ', 100_000)));
+
+        $issue = $this->onlyIssue();
+        $this->assertLessThanOrEqual(2000, mb_strlen($issue->message));
+
+        $context = $issue->occurrenceRecords()->firstOrFail()->context;
+        $this->assertIsArray($context);
+        $this->assertSame(['rows'], $context['keys']);
+        $this->assertStringContainsString('Context left out', (string) $context['…']);
+    }
 }

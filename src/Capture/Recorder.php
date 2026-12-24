@@ -8,6 +8,9 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
@@ -46,6 +49,8 @@ final class Recorder
         RouteNotFoundException::class,
     ];
 
+    private const CONTEXT_BYTES = 16384;
+
     /** @var array<string, Report> Fingerprint => report waiting to be written */
     private array $pending = [];
 
@@ -61,6 +66,8 @@ final class Recorder
     private \WeakMap $seen;
 
     private bool $deferring = false;
+
+    private bool $atShutdown = false;
 
     /** @var list<string> The artisan commands running, innermost last */
     private array $commands = [];
@@ -167,8 +174,29 @@ final class Recorder
         return $e instanceof HttpExceptionInterface && $e->getStatusCode() < 500;
     }
 
+    /** A database transaction on the errors' connection has just ended. */
+    public function transactionEnded(): void
+    {
+        if ($this->pending !== [] && ! $this->recording && ! $this->inTransaction()) {
+            $this->flush();
+        }
+    }
+
     private function flushNow(): void
     {
+        if ($this->pending === []) {
+            return;
+        }
+
+        // Written inside the app's transaction, the error would go if that
+        // rolled back (and on PostgreSQL can't be written once it failed):
+        // it waits for the transaction to end instead.
+        if ($this->inTransaction()) {
+            $this->flushAtShutdown();
+
+            return;
+        }
+
         $pending = $this->pending;
         $this->pending = [];
 
@@ -228,9 +256,83 @@ final class Recorder
             $this->flush();
         });
 
+        $this->flushAtShutdown();
+    }
+
+    /**
+     * The last chance to write: when PHP ends (after a fatal error too).
+     * A transaction still open then can't be committed any more, and would
+     * be rolled back as the connection closes: it's rolled back first, so
+     * the error is written rather than lost with it.
+     */
+    private function flushAtShutdown(): void
+    {
+        if ($this->atShutdown) {
+            return;
+        }
+
+        $this->atShutdown = true;
+
         register_shutdown_function(function (): void {
-            $this->flush();
+            if ($this->pending === [] || $this->recording) {
+                return;
+            }
+
+            $this->recording = true;
+
+            try {
+                if ($this->inTransaction()) {
+                    $this->connection()?->rollBack(0);
+                }
+
+                $pending = $this->pending;
+                $this->pending = [];
+
+                foreach ($pending as $report) {
+                    $this->writer->write($report);
+                }
+            } catch (Throwable) {
+                // Nothing more can be done this late.
+            } finally {
+                $this->recording = false;
+            }
         });
+    }
+
+    private function connection(): ?Connection
+    {
+        try {
+            $name = config('errors.connection');
+            $connection = $this->app->make('db')->connection(is_string($name) && $name !== '' ? $name : null);
+
+            return $connection instanceof Connection ? $connection : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the app has a transaction open on the errors' connection. The
+     * one a test wraps itself in (RefreshDatabase) doesn't count.
+     */
+    private function inTransaction(): bool
+    {
+        $connection = $this->connection();
+
+        if ($connection === null || $connection->transactionLevel() === 0) {
+            return false;
+        }
+
+        $manager = $this->app->bound('db.transactions') ? $this->app->make('db.transactions') : null;
+
+        if (! $manager instanceof DatabaseTransactionsManager) {
+            return true;
+        }
+
+        $name = $connection->getName();
+
+        return $manager->callbackApplicableTransactions()
+            ->contains(fn (DatabaseTransactionRecord $transaction): bool => $transaction->connection === $name);
     }
 
     private function report(Throwable $outer): Report
@@ -238,13 +340,13 @@ final class Recorder
         $e = Fingerprint::unwrap($outer);
         $redactor = $this->redactor();
         $frame = $this->trace->firstAppFrame($e);
-        $message = mb_strimwidth($redactor->message($e->getMessage()), 0, 2000, '…');
+        $message = mb_strimwidth($redactor->message(Text::clean($e->getMessage(), 4000)), 0, 2000, '…');
 
         return new Report(
             fingerprint: $this->fingerprint->for($e),
             exception: $e::class,
             message: $message,
-            file: $frame['file'] ?? mb_strimwidth($this->relative($e->getFile()), 0, 500, '…'),
+            file: $frame['file'] ?? Text::clean($this->relative($e->getFile()), 500),
             line: $frame === null ? $e->getLine() : ($frame['line'] ?: null),
             occurrence: [
                 'exception' => $outer::class,
@@ -283,7 +385,7 @@ final class Recorder
 
         foreach ((array) config('errors.request.headers', []) as $name) {
             if (is_string($name) && ($value = $request->headers->get($name)) !== null) {
-                $headers[strtolower($name)] = $redactor->isSecret($name) ? Redactor::MASK : mb_strimwidth($value, 0, 500, '…');
+                $headers[strtolower($name)] = $redactor->isSecret($name) ? Redactor::MASK : Text::clean($value, 500);
             }
         }
 
@@ -291,7 +393,7 @@ final class Recorder
 
         return array_filter([
             'method' => $request->method(),
-            'url' => mb_strimwidth($redactor->url($request->fullUrl()), 0, 2000, '…'),
+            'url' => Text::clean($redactor->url($request->fullUrl()), 2000),
             'route' => is_object($route) && method_exists($route, 'getName') ? ($route->getName() ?? (method_exists($route, 'uri') ? $route->uri() : null)) : null,
             'headers' => $headers === [] ? null : $headers,
             'ip' => config('errors.request.ip') ? $request->ip() : null,
@@ -311,7 +413,18 @@ final class Recorder
 
         $values = Context::all();
 
-        return $values === [] ? null : $redactor->values($values);
+        if ($values === []) {
+            return null;
+        }
+
+        $values = $redactor->values($values);
+
+        // Kept within reason: the occurrence is stored up to 20 times an error.
+        if (strlen((string) json_encode($values, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR)) > self::CONTEXT_BYTES) {
+            return ['…' => 'Context left out: over '.(self::CONTEXT_BYTES / 1024).' KB.', 'keys' => array_slice(array_map(strval(...), array_keys($values)), 0, 50)];
+        }
+
+        return $values;
     }
 
     private function userId(): ?string
@@ -345,12 +458,12 @@ final class Recorder
         $source = $this->task ?? $this->job ?? ($this->commands === [] ? $this->finished : $this->commands[array_key_last($this->commands)]);
 
         if ($source !== null) {
-            return mb_strimwidth($source, 0, 500, '…');
+            return Text::clean($source, 500);
         }
 
         $request = $this->httpRequest();
 
-        return $request !== null ? mb_strimwidth($request->method().' /'.ltrim($request->path(), '/'), 0, 500, '…') : null;
+        return $request !== null ? Text::clean($request->method().' /'.ltrim($request->path(), '/'), 500) : null;
     }
 
     private function release(): ?string

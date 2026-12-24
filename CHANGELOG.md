@@ -24,5 +24,13 @@ First release.
 - An optional JSON feed at `/api/errors`, token-protected, with routes to resolve, ignore and reopen; the same data as `Errors::feed()`, `countSince()` and `recent()`.
 - Events `IssueCreated` and `IssueRegressed`, and guidelines for Laravel Boost.
 
+### Since 1.0.0-beta.1
+
+- An error reported inside a database transaction is written once the transaction ends, so a rollback no longer takes it with it (and PostgreSQL no longer refuses it); at shutdown, a transaction still open is rolled back first. A test's own transaction doesn't hold errors back.
+- Invalid UTF-8 and control characters are cleaned from everything stored, so errors carrying binary data are no longer lost on MySQL, PostgreSQL or in JSON.
+- Context over 16 KB is kept as its keys only; long messages are trimmed before they're redacted.
+- Frames are recognised as the app's own when the app's root is a symlink.
+- Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
+
 [Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/Ruvelo/laravel-errors/releases/tag/v1.0.0

@@ -27,6 +27,9 @@ final class StackTrace
     /** @var array<string, string|null> Compiled view => its .blade.php */
     private static array $views = [];
 
+    /** @var list<string>|null */
+    private ?array $roots = null;
+
     public function __construct(private readonly string $basePath) {}
 
     /**
@@ -90,9 +93,9 @@ final class StackTrace
         $relative = $this->relative($file);
 
         return [
-            'file' => $relative,
+            'file' => Text::clean($relative, 500),
             'line' => $line,
-            'function' => $function,
+            'function' => Text::clean($function, 500),
             'app' => $this->isApp($file, $relative),
         ];
     }
@@ -150,9 +153,33 @@ final class StackTrace
     private function relative(string $file): string
     {
         $file = str_replace('\\', '/', $file);
-        $root = rtrim(str_replace('\\', '/', $this->basePath), '/').'/';
 
-        return str_starts_with($file, $root) ? substr($file, strlen($root)) : $file;
+        foreach ($this->roots() as $root) {
+            if (str_starts_with($file, $root)) {
+                return substr($file, strlen($root));
+            }
+        }
+
+        return $file;
+    }
+
+    /**
+     * The app's root as given, and as the filesystem resolves it: PHP names
+     * files by their real path, which a symlinked root doesn't match.
+     *
+     * @return list<string>
+     */
+    private function roots(): array
+    {
+        if ($this->roots === null) {
+            $given = rtrim(str_replace('\\', '/', $this->basePath), '/').'/';
+            $real = realpath($this->basePath);
+            $real = $real === false ? $given : rtrim(str_replace('\\', '/', $real), '/').'/';
+
+            $this->roots = array_values(array_unique([$given, $real]));
+        }
+
+        return $this->roots;
     }
 
     /**
@@ -175,7 +202,7 @@ final class StackTrace
         $code = [];
 
         for ($n = max(1, $line - self::CODE_LINES); $n <= min(count($lines), $line + self::CODE_LINES); $n++) {
-            $code[$n] = mb_strimwidth($lines[$n - 1], 0, 300, '…');
+            $code[$n] = Text::clean($lines[$n - 1], 300);
         }
 
         return $code;
