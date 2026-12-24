@@ -156,4 +156,26 @@ final class CommandsTest extends TestCase
 
         $this->assertSame(Issue::RESOLVED, Issue::query()->firstOrFail()->status);
     }
+
+    public function test_import_a_table_without_an_id_and_long_fingerprints(): void
+    {
+        Schema::create('old_errors', function (Blueprint $table) {
+            $table->string('fingerprint', 100);
+            $table->string('exception');
+            $table->text('message');
+            $table->timestamps();
+        });
+        DB::table('old_errors')->insert([
+            ['fingerprint' => str_repeat('d', 80), 'exception' => '', 'message' => "binary \x00 here\x07", 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $this->artisan('errors:import --table=old_errors')->expectsOutputToContain('Imported 1 error')->assertSuccessful();
+        $this->artisan('errors:import --table=old_errors')->expectsOutputToContain('skipped 1 already there')->assertSuccessful();
+
+        $issue = Issue::query()->firstOrFail();
+        $this->assertSame(str_repeat('d', 64), $issue->fingerprint);
+        $this->assertSame('Exception', $issue->exception);
+        $this->assertTrue(mb_check_encoding($issue->message, 'UTF-8'));
+        $this->assertStringNotContainsString("\x00", $issue->message);
+    }
 }

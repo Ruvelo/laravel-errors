@@ -88,7 +88,7 @@ return [
     | A JSON feed for a dashboard that watches several apps, and the calls to
     | resolve, ignore and reopen from it. Off by default. With a token, it
     | needs `Authorization: Bearer <token>`; without one, give middleware
-    | that checks the caller yourself.
+    | that signs the caller in (auth:sanctum), and the viewErrors gate decides.
     */
     'api' => [
         'enabled' => env('ERRORS_API_ENABLED', false),

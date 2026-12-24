@@ -54,7 +54,7 @@ final class NotificationsTest extends TestCase
         Notification::assertSentOnDemandTimes(ErrorNotification::class, 1);
     }
 
-    public function test_a_regression_notifies_once_the_cooldown_has_passed(): void
+    public function test_a_regression_notifies_even_within_the_cooldown(): void
     {
         Notification::fake();
         config(['errors.notifications.mail' => ['ops@shop.test'], 'errors.notifications.cooldown_minutes' => 60]);
@@ -62,17 +62,40 @@ final class NotificationsTest extends TestCase
         $this->reportNow(Failures::refund());
         Errors::resolve($this->onlyIssue());
 
-        // Back within the hour: counted, reopened, not mailed twice.
+        // Someone said it was fixed; back ten minutes later is news. Each
+        // mail takes someone resolving it, so this can't flood.
+        $this->travel(10)->minutes();
         $this->reportNow(Failures::refund());
-        Notification::assertSentOnDemandTimes(ErrorNotification::class, 1);
-        $this->assertTrue($this->onlyIssue()->isRegression());
-
-        Errors::resolve($this->onlyIssue());
-        $this->travel(61)->minutes();
         $this->reportNow(Failures::refund());
 
         Notification::assertSentOnDemandTimes(ErrorNotification::class, 2);
         Notification::assertSentOnDemand(ErrorNotification::class, fn (ErrorNotification $n): bool => $n->kind === 'regression' && str_starts_with($n->title(), 'Back again in Shop'));
+        $this->assertTrue($this->onlyIssue()->isRegression());
+    }
+
+    public function test_ignoring_or_reopening_keeps_the_cooldown(): void
+    {
+        Notification::fake();
+        config(['errors.notifications.mail' => ['ops@shop.test']]);
+
+        $this->reportNow(Failures::refund());
+        Errors::ignore($this->onlyIssue());
+        Errors::reopen($this->onlyIssue());
+        $this->reportNow(Failures::refund());
+
+        Notification::assertSentOnDemandTimes(ErrorNotification::class, 1);
+    }
+
+    public function test_the_mail_shows_the_message_as_written(): void
+    {
+        $issue = Issue::query()->forceCreate(['fingerprint' => str_repeat('e', 64), 'exception' => 'RuntimeException', 'message' => 'No [rate](https://evil.test) for shipping_zone_id *EU*', 'file' => 'app/Shipping/rate_table.php', 'line' => 9, 'status' => Issue::OPEN, 'first_seen_at' => now()]);
+
+        $html = (string) (new ErrorNotification($issue, 'new'))->toMail(new AnonymousNotifiable)->render();
+
+        $this->assertStringNotContainsString('href="https://evil.test"', $html);
+        $this->assertStringNotContainsString('<em>', $html);
+        $this->assertStringContainsString('shipping_zone_id *EU*', $html);
+        $this->assertStringContainsString('app/Shipping/rate_table.php:9', $html);
     }
 
     public function test_users_of_the_app_get_it_on_their_channels(): void

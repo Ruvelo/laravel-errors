@@ -9,6 +9,7 @@ use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -256,6 +257,9 @@ final class RecordingTest extends TestCase
         $issue = $this->onlyIssue();
         $this->assertSame(Issue::IGNORED, $issue->status);
         $this->assertSame(2, $issue->occurrences);
+        $this->assertSame(2, (int) DB::table('error_counts')->where('issue_id', $issue->id)->sum('count'));
+        // Counted, but its noise isn't kept.
+        $this->assertSame(1, $issue->occurrenceRecords()->count());
     }
 
     public function test_recording_never_throws_and_says_why_in_the_log(): void

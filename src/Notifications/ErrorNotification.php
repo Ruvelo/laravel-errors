@@ -71,18 +71,30 @@ class ErrorNotification extends Notification
         $mail = (new MailMessage)
             ->error()
             ->subject($this->title())
-            ->line(mb_strimwidth($this->issue->message, 0, 1000, '…'));
+            ->line(self::literal(mb_strimwidth($this->issue->message, 0, 1000, '…')));
 
         if ($this->issue->location() !== '') {
-            $mail->line('In '.$this->issue->location());
+            $mail->line('In '.self::literal($this->issue->location()));
         }
 
         $mail->line($this->kind === 'regression'
-            ? 'It was resolved, and happened again'.($this->issue->last_release ? ' on release '.$this->issue->last_release : '').'.'
+            ? 'It was resolved, and happened again'.($this->issue->last_release ? ' on release '.self::literal($this->issue->last_release) : '').'.'
             : 'First seen '.$this->issue->first_seen_at?->toDayDateTimeString().'.');
 
         $url = Errors::url($this->issue);
 
         return $url === null ? $mail : $mail->action('See the error', $url);
+    }
+
+    /**
+     * Mail lines are Markdown: an error's message is shown as written, not
+     * read as links, emphasis or headings (app_name_here, [x](https://…)).
+     */
+    private static function literal(string $text): string
+    {
+        $text = (string) preg_replace('/[\\\\`*_\[\]<>|~]/', '\\\\$0', $text);
+
+        // A list or a heading only at the start of a line.
+        return (string) preg_replace('/^(\s*)(#|[-+]|\d+(?=[.)]))/m', '$1\\\\$2', $text);
     }
 }

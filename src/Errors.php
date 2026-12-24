@@ -95,6 +95,8 @@ class Errors
             'status' => $status,
             'resolved_at' => $status === Issue::RESOLVED ? Carbon::now() : null,
             'regressed_at' => $status === Issue::OPEN ? $issue->regressed_at : null,
+            // Coming back after being resolved is news, even within the cooldown.
+            'notified_at' => $status === Issue::RESOLVED ? null : $issue->notified_at,
         ])->save();
 
         return $issue;

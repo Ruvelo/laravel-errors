@@ -6,12 +6,15 @@ namespace Ruvelo\Errors\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * With errors.api.token set, the feed needs `Authorization: Bearer <token>`.
- * Without one, the app's own middleware must check the caller: the routes
- * answer 404 unless errors.api.middleware has more than the defaults.
+ * Without one, the app's own middleware must sign the caller in and the
+ * viewErrors gate must let them through: the routes answer 404 unless
+ * errors.api.middleware has more than the defaults, and 403 to a caller
+ * the gate refuses.
  */
 final class ApiToken
 {
@@ -30,6 +33,7 @@ final class ApiToken
         $middleware = array_values(array_diff((array) config('errors.api.middleware', []), self::DEFAULTS));
 
         abort_if($middleware === [], 404);
+        abort_unless(Gate::forUser($request->user())->allows('viewErrors'), 403);
 
         return $next($request);
     }

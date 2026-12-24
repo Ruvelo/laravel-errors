@@ -43,7 +43,10 @@ final class Writer
             [$issue, $change] = $this->issue($report);
 
             $this->countDay($issue, $report);
-            $this->occurrence($issue, $report);
+
+            if ($change !== 'ignored') {
+                $this->occurrence($issue, $report);
+            }
         } catch (Throwable $e) {
             $this->log('Ruvelo Errors could not record an error', $report, $e);
 
@@ -103,7 +106,10 @@ final class Writer
     }
 
     /**
-     * @return array{Issue, 'created'|'regressed'|'seen'}
+     * An ignored error is only counted: its message stays, and no occurrence
+     * is kept.
+     *
+     * @return array{Issue, 'created'|'regressed'|'seen'|'ignored'}
      */
     private function issue(Report $report): array
     {
@@ -131,6 +137,15 @@ final class Writer
             }
         }
 
+        $query = Issue::query()->whereKey($issue->getKey());
+
+        if ($issue->status === Issue::IGNORED) {
+            $query->clone()->update(['last_seen_at' => $report->at, 'updated_at' => Carbon::now()]);
+            $query->clone()->increment('occurrences', $report->count);
+
+            return [$issue->refresh(), 'ignored'];
+        }
+
         $regressed = $issue->status === Issue::RESOLVED;
 
         $updates = [
@@ -145,8 +160,6 @@ final class Writer
         if ($regressed) {
             $updates += ['status' => Issue::OPEN, 'regressed_at' => $report->at, 'resolved_at' => null];
         }
-
-        $query = Issue::query()->whereKey($issue->getKey());
 
         if ($regressed) {
             // Only one request gets to say it came back.

@@ -59,13 +59,13 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 Each error is **open**, **resolved** or **ignored**.
 
 - **Resolve** it once it's fixed. If it happens again it reopens, marked *Back again*, and you're told.
-- **Ignore** it to stop hearing about it. It's still counted.
+- **Ignore** it to stop hearing about it. It's still counted, but its occurrences aren't kept.
 
 From the pages, from the console (`php artisan errors:resolve 12`), from code (`Errors::resolve($issue)`), or from a dashboard through the [JSON feed](#a-dashboard-over-several-apps).
 
 ## Notifications
 
-You're told about **new errors** and **errors that come back**, at most once per error an hour.
+You're told about **new errors** and **errors that come back** after being resolved. Otherwise at most once per error an hour (`cooldown_minutes`); a resolved error that comes back is always news.
 
 ```
 ERRORS_NOTIFY_MAIL=ops@example.com,you@example.com
@@ -137,7 +137,7 @@ POST /api/errors/{fingerprint}/resolve   (or /ignore, /reopen)
 }
 ```
 
-`?status=open` and `?limit=` narrow it. Without a token, the routes stay closed unless `errors.api.middleware` has middleware of your own to check the caller.
+`?status=open` and `?limit=` narrow it. Without a token, the routes stay closed (404) unless `errors.api.middleware` has middleware of your own to sign the caller in, such as `auth:sanctum`, and then the `viewErrors` gate decides, as for the pages.
 
 The same data is available in PHP: `Errors::feed()`, and for a summary, `Errors::countSince($since)` and `Errors::recent($since)`.
 
