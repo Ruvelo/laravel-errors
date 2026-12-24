@@ -1,4 +1,5 @@
 <p align="center">
+  <a href="https://ruvelo.github.io/laravel-errors/"><strong>Live demo</strong></a> &nbsp;&nbsp;&nbsp;
   <a href="#what-it-records"><strong>What it records</strong></a> &nbsp;&nbsp;&nbsp;
   <a href="#configuration"><strong>Configuration</strong></a> &nbsp;&nbsp;&nbsp;
   <a href="#for-developers"><strong>Developer guide</strong></a> &nbsp;&nbsp;&nbsp;
@@ -24,7 +25,28 @@ echo "ERRORS_NOTIFY_MAIL=you@example.com" >> .env
 php artisan errors:test
 ```
 
-That's all: every exception Laravel reports is now recorded, and you get an email for each new error. Open `/errors` on your local machine to see them, and [let your admins in](#who-can-see-the-pages) in production.
+That's all: every exception Laravel reports is now recorded, and you get an email for each new error. Open `/errors` on your local machine to see them, and [let your admins in](#who-can-see-the-pages) in production. `php artisan errors:doctor` checks the setup.
+
+<p align="center">
+  <a href="https://ruvelo.github.io/laravel-errors/"><img src="art/list.webp" alt="The list of errors: each with its count, a 14-day trend and where it comes from in the app" width="820"></a>
+</p>
+
+**[See the live demo](https://ruvelo.github.io/laravel-errors/)**: two weeks of a made-up app, recorded and rendered by the package itself.
+
+### Why this one
+
+- **Nothing to run or pay for.** No service, agent, client key or JavaScript. The errors stay in your database, next to the data they're about.
+- **Groups like you would.** By where the error went through *your* code, not by its line or Laravel's frames, so a deploy doesn't scatter one bug into ten.
+- **Tells you when a fix didn't hold.** A resolved error that comes back reopens as *Back again*, with the release it came back on, and you get an email.
+- **Safe by default.** Query errors keep their SQL without the bound values; tokens are blanked in URLs, headers, context and messages; no bodies or cookies.
+- **Never slows a request.** Written after the response, rate-limited, and it never throws.
+- **Small.** No dependencies beyond Laravel, three tables, and it all reads in an afternoon.
+
+<p align="center">
+  <img src="art/error-dark.webp" alt="An error's page in dark mode: its message, counts, trend, the exception that caused it and the stack trace with the app's code" width="600">
+  &nbsp;
+  <img src="art/mobile.webp" alt="The list on a phone" width="200">
+</p>
 
 ## What it records
 
@@ -34,14 +56,15 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 
 **The last 20 occurrences**, each with:
 
-- the stack trace, your own frames picked out with a few lines of their code;
+- the stack trace, your own frames picked out with a few lines of their code, each [a link to your editor or your repository](#links-to-your-editor-and-your-code);
+- what caused it: the exceptions it wraps (*Caused by*), each with its message and where your code was;
 - the request: method, URL, route, a few safe headers;
 - the signed-in user's id (only if already loaded: it never queries for one);
 - what was running: `GET /checkout`, `artisan shop:sync`, `job App\Jobs\SendInvoice`, `schedule news:fetch`;
 - the release (the git commit, read from `.git`), the environment, PHP and Laravel versions;
 - whatever the app put in Laravel's [`Context`](https://laravel.com/docs/context).
 
-**Never recorded:** request bodies, cookies, or headers other than a short safe list. Anything named like a password, token, secret, key, session or card is blanked wherever it appears: in the URL's query, the headers, the context, and in messages (`Bearer …`, `mysql://user:password@…`, `token=…`). IP addresses only if you turn them on.
+**Never recorded:** request bodies, cookies, or headers other than a short safe list. Anything named like a password, token, secret, key, session, hash or card is blanked wherever it appears: in the URL's query and path (`/reset-password/{token}`), the headers, the context, and in messages (`Bearer …`, `mysql://user:password@…`, `token=…`). A query error keeps the database's message and the SQL with its `?` placeholders, never the values that were bound, so a failed insert doesn't store a customer's email or password hash. IP addresses only if you turn them on.
 
 **Not errors:** 404s, validation failures, authentication and authorisation, CSRF, rate limits and any HTTP error below 500, plus Laravel's own `dontReport` list and yours.
 
@@ -53,6 +76,7 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 - **Storm-proof.** At most 300 writes a minute across the app (`ERRORS_RATE_LIMIT`). Past that, errors are counted as dropped and the pages say so, so a bad deploy can't fill your database or slow it down.
 - **Never makes it worse.** If recording fails, one line goes to your log and that's it: it never throws, never records its own failures, never loops. To keep recording when the main database is what's failing, give it its own connection (`ERRORS_DB_CONNECTION`), an SQLite file for instance.
 - **Cleans up after itself.** `errors:prune` runs daily: occurrences after 30 days, and resolved or ignored errors not seen for 90.
+- **Octane-ready.** Errors are recorded in the request's own sandbox and written when it ends.
 
 ## Resolving
 
@@ -89,14 +113,27 @@ The pages are at `/errors` and, as with Telescope and Horizon, only in the `loca
 Gate::define('viewErrors', fn (User $user) => $user->is_admin);
 ```
 
-The list filters by status, searches exceptions, messages and files, sorts by latest or most frequent, and shows each error's last 14 days. An error's page has its trace with your code expanded and the framework folded away, the request and context of each of its last occurrences, its last 30 days, and the Resolve, Ignore and Reopen buttons.
+The list filters by status, searches exceptions, messages and files, sorts by latest or most frequent, and shows each error's last 14 days. An error's page has its trace with your code expanded and the framework folded away, what caused it, the request and context of each of its last occurrences, its last 30 days, and the Resolve, Ignore and Reopen buttons. **Copy as Markdown** puts the error, its request, causes and your frames on the clipboard, ready for an issue, a chat or a pull request. The pages are never framed or cached.
+
+## Links to your editor and your code
+
+Each of your frames can open in your editor, at its line, and in your repository, at the release the error ran:
+
+```
+ERRORS_EDITOR=phpstorm                      # or vscode, cursor, zed, sublime… (Laravel's app.editor works too)
+ERRORS_EDITOR_PATH=/Users/you/Code/shop     # your checkout, when the app runs elsewhere
+ERRORS_REPOSITORY=https://github.com/acme/shop
+```
+
+With `ERRORS_REPOSITORY` (GitHub, GitLab or Bitbucket), frames link to the code at the occurrence's release, and an error's page has **Create issue**, filled in with the error. For anything else, `ERRORS_SOURCE_URL` takes a template: `https://code.acme.test/shop/{release}/{file}#{line}`.
 
 ## The console
 
 | Command | |
 |---|---|
 | `errors:list` | The open errors, latest first. `--status=resolved\|ignored\|all`, `--limit=`, `--json` |
-| `errors:show 12` | An error and the trace of its latest occurrence. By id or fingerprint |
+| `errors:show 12` | An error and the trace of its latest occurrence. By id or fingerprint; `--json` |
+| `errors:doctor` | Checks recording, the database and its migrations, the cache, the release, who is told and who can see the pages |
 | `errors:resolve 12 14`, `errors:ignore 12`, `errors:reopen 12` | Change errors' status |
 | `errors:test` | Reports a test error through Laravel and checks it was recorded |
 | `errors:prune` | Deletes old occurrences and errors. Scheduled daily |
@@ -149,7 +186,7 @@ If your app already writes errors to a table (one row per error, with `fingerpri
 php artisan errors:import --table=error_events
 ```
 
-Each keeps its fingerprint, so anything keyed to it still matches. New occurrences are grouped the new way, so an old error that happens again shows as a new one; `--status=resolved` imports them as resolved, for a clean start.
+Each keeps its fingerprint, so anything keyed to it still matches. New occurrences are grouped the new way, so an old error that happens again shows as a new one; `--status=resolved` imports them as resolved, for a clean start (or `--status=ignored`). Importing twice skips what's already there.
 
 ## Configuration
 
@@ -168,8 +205,10 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_RATE_LIMIT` | `300` | Writes a minute, at most |
 | `ERRORS_PATH` | `errors` | Where the pages are; empty for none |
 | `ERRORS_API_ENABLED`, `ERRORS_API_TOKEN` | off | The JSON feed |
+| `ERRORS_EDITOR`, `ERRORS_EDITOR_PATH` | `app.editor` | [Links to your editor](#links-to-your-editor-and-your-code) |
+| `ERRORS_REPOSITORY`, `ERRORS_SOURCE_URL` | | Links to your code, and Create issue |
 
-In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages, the request headers kept, whether to keep IPs, the words that mark a secret, the notification channels and cooldown, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
+In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs, the words that mark a secret, the notification channels and cooldown, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
 
 ## For developers
 
@@ -210,19 +249,70 @@ Both carry `$issue`.
 
 ### In your tests
 
-Recording is on in tests too, which is usually what you want: `Errors::flush()` writes at once, and `Issue::count()` tells you what was reported. Turn it off with `ERRORS_ENABLED=false` in `phpunit.xml` if you'd rather not.
+Recording is on in tests too, which is usually what you want: an error your code reports is one you can assert on.
+
+```php
+use Ruvelo\Errors\Facades\Errors;
+
+$this->post('/checkout')->assertServerError();
+
+Errors::assertRecorded(PaymentFailed::class);
+Errors::assertRecorded(PaymentFailed::class, fn ($issue) => str_contains($issue->message, 'declined'));
+Errors::assertNotRecorded(QueryException::class);
+Errors::assertNothingRecorded();
+```
+
+They write what's waiting first, and when they fail, they say what was recorded instead. Turn recording off with `ERRORS_ENABLED=false` in `phpunit.xml` if you'd rather not.
 
 ### Laravel Boost
 
 The package ships guidelines for [Laravel Boost](https://github.com/laravel/boost), so AI coding assistants in your project use its API. Run `php artisan boost:install` after installing.
+
+## Compared with
+
+| | Laravel Errors | Sentry, Flare | Nightwatch | Telescope | Pulse |
+|---|---|---|---|---|---|
+| Where errors live | Your database | Their service (Sentry can be self-hosted) | Laravel's service | Your database | Your database |
+| Made for | Production errors | Production errors, and more | Production monitoring | Local debugging | Production metrics |
+| Grouping, resolve, *Back again* | Yes | Yes | Yes | No | No |
+| Trace, request and context per occurrence | Last 20 per error | Yes | Yes | Every request | No |
+| Alerts | Mail, your users' channels | Many integrations | Yes | No | No |
+| Front-end errors, performance tracing | No | Yes | Performance | No | Slow requests, queries |
+| To set up | `composer require` | An account and a key | An account and an agent | `composer require` | `composer require` |
+| Cost | Free | Plans, some with a free tier | Plans, some with a free tier | Free | Free |
+
+If you need front-end errors, tracing across services or a team workflow, a service is the better fit. If you want to know what breaks in your Laravel app, in your app, this is enough, and it costs a migration.
+
+## Going to production
+
+1. `php artisan migrate`, then `php artisan errors:test`: the test error should show at `/errors`.
+2. Set `ERRORS_NOTIFY_MAIL`, and check your mailer really sends (`errors:doctor` says when it's `log`).
+3. Define the [`viewErrors` gate](#who-can-see-the-pages): without it, nobody sees the pages in production.
+4. Deploying without `.git` (a build artifact, Vapor, a Docker image)? Set `ERRORS_RELEASE` to the commit or version, or errors won't say which release they came with.
+5. Optional: a separate `ERRORS_DB_CONNECTION`, so errors are still recorded when the main database is the problem.
+6. Run `php artisan errors:doctor`.
+
+## Questions
+
+**What isn't captured?** What Laravel doesn't report: errors in `dontReport`, the ordinary outcomes listed [above](#what-it-records), and errors your code catches without `report()`. A PHP fatal error is written from the shutdown handler; a process killed from outside (out-of-memory killer, a timeout's `SIGKILL`) can't be. Errors in JavaScript aren't seen.
+
+**How much space does it take?** An occurrence is typically 5 to 15 KB, and only the last 20 of each error are kept, pruned after 30 days. A hundred distinct errors stay under 30 MB, however often they happen.
+
+**Will an error storm hurt my database?** No more than 300 writes a minute (`ERRORS_RATE_LIMIT`), and an error repeated in one request is one write. Past the limit errors are only counted, and the pages say how many were dropped.
+
+**Does it work with queues, the scheduler and Octane?** Yes: a job's or a task's errors say which one was running, and under Octane each request's errors are written when it ends.
+
+**Can a dashboard watch several apps?** Each app can serve a [JSON feed](#a-dashboard-over-several-apps), with resolve, ignore and reopen.
+
+**Is it safe to open in production?** The pages are behind your `viewErrors` gate, sent with no-cache and no-framing headers, and show nothing the redaction removed. The feed needs a token or your own authentication and the gate. Report a security issue privately: see [SECURITY.md](https://github.com/Ruvelo/.github/blob/main/SECURITY.md).
+
+**How do I remove it?** `composer remove ruvelo/laravel-errors`, then drop the `error_counts`, `error_occurrences` and `error_issues` tables (in that order) and the package's rows in `migrations`.
 
 ## Requirements
 
 - PHP 8.3+
 - Laravel 12 or 13
 - Any database Laravel supports (tested on SQLite, MySQL, MariaDB and PostgreSQL)
-
-It hasn't been tested under Octane yet.
 
 ## Contributing
 

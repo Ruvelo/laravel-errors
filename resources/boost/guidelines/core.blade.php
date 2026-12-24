@@ -18,7 +18,8 @@ class PaymentFailed extends RuntimeException implements Fingerprinted
 </code-snippet>
 @endverbatim
 
-- Commands: `errors:list`, `errors:show {id}`, `errors:resolve {id}`, `errors:ignore {id}`, `errors:reopen {id}`, `errors:test`.
+- Commands: `errors:list`, `errors:show {id}` (`--json` for the trace, request and causes), `errors:resolve {id}`, `errors:ignore {id}`, `errors:reopen {id}`, `errors:test`, `errors:doctor` (checks the setup).
+- In tests: `Errors::assertRecorded(PaymentFailed::class)`, `Errors::assertNotRecorded(...)`, `Errors::assertNothingRecorded()`.
 - Put request-wide values in Laravel's `Context` (tenant, order id): they're saved with each error. Keys named like secrets are blanked.
 - Models: `Ruvelo\Errors\Models\Issue` (status open, resolved or ignored) and `Occurrence`. Events: `IssueCreated`, `IssueRegressed`.
 - `ERRORS_NOTIFY_MAIL` for email alerts; `ERRORS_ENABLED=false` turns recording off.

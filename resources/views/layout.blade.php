@@ -45,6 +45,7 @@
         .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
         .tabs a { display: inline-block; padding: 5px 12px; border-radius: 999px; color: var(--errors-text-2); background: var(--errors-subtle); border: 1px solid var(--errors-line); font-size: 14px; }
         .tabs a[aria-current="page"] { background: var(--errors-accent); color: var(--errors-on-accent); border-color: var(--errors-accent); }
+        .tabs a[aria-current="page"] .muted { color: inherit; opacity: .75; }
         .tabs a:hover { text-decoration: none; }
         .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
         input[type=search] { font: inherit; padding: 7px 12px; border: 1px solid var(--errors-line); border-radius: var(--errors-radius); background: var(--errors-bg); color: var(--errors-ink); min-width: 260px; }

@@ -6,6 +6,42 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+Run `php artisan migrate`: two small migrations (a column and, on PostgreSQL and SQLite, an index).
+
+### Added
+
+- **Caused by**: each occurrence keeps the exceptions it wraps, up to five, with their message and where the app was.
+- **Links**: frames open in your editor (`ERRORS_EDITOR`, or Laravel's `app.editor`; `ERRORS_EDITOR_PATH`) and in your repository at the occurrence's release (`ERRORS_REPOSITORY` for GitHub, GitLab or Bitbucket, or an `ERRORS_SOURCE_URL` template).
+- **Copy as Markdown** on an error's page, and **Create issue** with a repository set.
+- `errors:doctor`: checks recording, the database and its migrations, the cache, the release, the mailer and who can see the pages.
+- Assertions for an app's tests: `Errors::assertRecorded()`, `assertNotRecorded()`, `assertNothingRecorded()`.
+- `errors:show --json`; `errors.prune.schedule` to run `errors:prune` yourself.
+- A [live demo](https://ruvelo.github.io/laravel-errors/), built from the package in CI.
+
+### Changed
+
+- A resolved error that comes back notifies even within the cooldown: someone said it was fixed.
+- Without a token, the JSON feed needs your own middleware **and** the `viewErrors` gate (403 otherwise), as the pages do.
+- An ignored error is counted, but its occurrences are no longer stored.
+- `hash` and `jwt` are among the redacted words; words of five letters or more match inside keys (`accesstoken`).
+
+### Fixed
+
+- A query error no longer stores the values bound to it (Laravel writes them into its message): it keeps the database's message, with the values it repeats blanked, and the SQL with its placeholders. Query errors that differ only by value are one error.
+- Route parameters named like secrets (`/reset-password/{token}`) are blanked in the URL's path.
+- PHP 8.4 closure names are relative to the app, so an error in a routes file is the same error across deploys to new directories.
+- A middleware that only passes the request on is no longer where a framework error is grouped.
+- Anonymous exception classes are stored; very long messages are cut before they're cleaned.
+- A web request is the source of its errors, and a failed job or task stops being the source after its own error.
+- Under Octane, errors are recorded in the request's sandbox and written when each request ends.
+- Out-of-memory errors get room to be recorded; a failure while recording is logged.
+- Search takes `%` and `_` as typed on SQLite and SQL Server too.
+- The pages find errors by id, so they work without the `web` group's route bindings, and send `X-Frame-Options: DENY`, `nosniff` and `Cache-Control: no-store`.
+- Mails show an error's message as written, not as Markdown; the console shows it as written, not as console tags.
+- `errors:import` works on a table without an `id`, finds what it imported before, and cleans what it brings in.
+
 ## [1.0.0] - 2026-12-24
 
 First release.
@@ -32,5 +68,6 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Ruvelo/laravel-errors/releases/tag/v1.0.0

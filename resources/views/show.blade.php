@@ -68,7 +68,7 @@
             <h2>Caused by</h2>
             <ol class="chain">
                 @foreach ($occurrence->previous as $cause)
-                    <li><span class="mono">{{ $cause['exception'] }}</span>@if (($cause['where'] ?? '') !== '')<span class="muted mono"> · {{ $cause['where'] }}</span>@endif<div class="message-box">{{ $cause['message'] }}</div></li>
+                    <li><span class="mono">{{ $cause['exception'] }}</span>@if (($cause['where'] ?? '') !== '')<span class="muted mono"> · {{ $cause['where'] }}</span>@endif @if ($cause['message'] !== $occurrence->message)<div class="message-box">{{ $cause['message'] }}</div>@endif</li>
                 @endforeach
             </ol>
         @endif

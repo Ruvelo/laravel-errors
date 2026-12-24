@@ -93,6 +93,8 @@ config()->set('database.connections.sqlite.database', ':memory:');
 config()->set('errors.rate_limit', 0);
 config()->set('errors.notifications.mail', []);
 config()->set('errors.request.headers', ['user-agent', 'referer', 'accept-language']);
+// Halyard's frames link to its code in this repository (an app would set errors.links.repository).
+config()->set('errors.links.source', REPO.'/blob/main/demo/halyard/{file}#L{line}');
 Artisan::call('migrate', ['--force' => true]);
 
 // The demo is public: everyone may look.
@@ -278,13 +280,13 @@ $bannerHtml = '<div class="demo-banner">'
 $demoCss = '<style>'
     .'.demo-banner{background:#3d4eff;color:#fff;font:500 .875rem/1.45 system-ui,sans-serif;padding:.55rem 16px;text-align:center}'
     .'.demo-banner a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px}'
-    .'.actions button[disabled]{cursor:not-allowed;opacity:.6}'
+    .'.actions form button[disabled]{cursor:not-allowed;opacity:.6}'
     .'</style>';
 
 // Status buttons and search work in an app; here they're read-only and the search filters the list in place.
 $demoScript = <<<'HTML'
 <script>
-document.querySelectorAll('.actions button').forEach(b => { b.disabled = true; b.title = 'Read-only demo'; });
+document.querySelectorAll('.actions form button').forEach(b => { b.disabled = true; b.title = 'Read-only demo'; });
 const search = document.querySelector('form[role=search]');
 if (search) {
     search.addEventListener('submit', e => e.preventDefault());
