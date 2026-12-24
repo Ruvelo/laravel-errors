@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\Errors\Capture;
 
+use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Container\Container;
@@ -161,12 +162,6 @@ final class Recorder
         }
     }
 
-    /** A URL with its secrets blanked, as stored anywhere: for breadcrumbs. */
-    public function redactUrl(string $url): string
-    {
-        return Text::clean($this->redactor()->url($url), 500);
-    }
-
     /** The job or scheduled task running failed: the next error reported belongs to it. */
     public function sourceFailed(): void
     {
@@ -287,6 +282,25 @@ final class Recorder
      * The web request being handled, if any. The console has a request too
      * (for URLs); it's told apart by the argv PHP gives command lines.
      */
+    /**
+     * What an error is recorded with beyond its essentials (breadcrumbs,
+     * tags, the body): if one can't be read, the error is kept without it.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $read
+     * @param  T  $otherwise
+     * @return T
+     */
+    private function extra(Closure $read, mixed $otherwise): mixed
+    {
+        try {
+            return $read();
+        } catch (Throwable) {
+            return $otherwise;
+        }
+    }
+
     private function httpRequest(): ?Request
     {
         if (! $this->app()->bound('request')) {
@@ -422,7 +436,7 @@ final class Recorder
                 'request' => $request,
                 'context' => $this->context($redactor),
                 'previous' => $this->previous($e, $redactor),
-                'breadcrumbs' => $this->breadcrumbs->snapshot($redactor),
+                'breadcrumbs' => $this->extra(fn () => $this->breadcrumbs->snapshot($redactor), null),
                 'user_id' => $userId,
                 'source' => $this->source(),
                 'release' => $release,
@@ -431,7 +445,7 @@ final class Recorder
                 'laravel' => $this->app()->version(),
             ],
             at: Carbon::now(),
-            tags: $this->tags($request, $userId, $release, $environment, $redactor),
+            tags: $this->extra(fn () => $this->tags($request, $userId, $release, $environment, $redactor), []),
         );
     }
 
@@ -542,7 +556,7 @@ final class Recorder
             'route' => is_object($route) && method_exists($route, 'getName') ? ($route->getName() ?? (method_exists($route, 'uri') ? $route->uri() : null)) : null,
             'headers' => $headers === [] ? null : $headers,
             'ip' => config('errors.request.ip') ? $request->ip() : null,
-            'body' => config('errors.request.body') ? $this->body($request, $redactor) : null,
+            'body' => config('errors.request.body') ? $this->extra(fn () => $this->body($request, $redactor), null) : null,
         ], fn ($value): bool => $value !== null);
     }
 

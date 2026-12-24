@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-24
+
+### Fixed
+
+- Every listener the package registers is guarded: a failure in one (a job whose payload can't be read, say) never reaches the app's own query, job, command or log call.
+- A breadcrumb, tag or request body that can't be read no longer costs the error: it's recorded without it.
+- If counting an error's tags fails, its occurrence is still stored and its alert still sent.
+
+### Changed
+
+- Breadcrumbs cost less: one is only cut to size when added (about 2.5 µs a query), and cleaned and redacted when an error keeps it.
+- User agents are read up to 512 characters.
+
 ## [1.2.0] - 2026-12-24
 
 Run `php artisan migrate`: one migration (two columns on occurrences, one on errors, and an `error_tags` table). Until it has run, errors are recorded as before.
@@ -84,7 +97,8 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Ruvelo/laravel-errors/releases/tag/v1.0.0

@@ -91,6 +91,7 @@ final class BreadcrumbsTest extends TestCase
     {
         config(['errors.breadcrumbs.max' => 3]);
         $crumbs = $this->app->make(Breadcrumbs::class);
+        $crumbs->reset(); // As each request, job and command starts.
 
         foreach (range(1, 5) as $i) {
             $crumbs->add('step', "Step {$i}");
@@ -136,5 +137,32 @@ final class BreadcrumbsTest extends TestCase
 
         $this->assertStringContainsString('**Before it:**', $markdown);
         $this->assertStringContainsString('Charging the card', $markdown);
+    }
+
+    public function test_a_breadcrumb_that_fails_never_breaks_the_app(): void
+    {
+        $job = $this->createStub(Job::class);
+        $job->method('resolveName')->willThrowException(new \RuntimeException('Broken payload'));
+
+        event(new JobProcessing('redis', $job));
+        Log::info('Still running');
+        $this->reportNow(Failures::refund());
+
+        $this->assertSame(['Still running'], array_column($this->crumbs(), 'message'));
+    }
+
+    public function test_a_crumb_is_cut_when_added_and_cleaned_when_kept(): void
+    {
+        $crumbs = $this->app->make(Breadcrumbs::class);
+        $crumbs->reset();
+        $crumbs->add('log', "Bad \xC3 bytes \x07 and ".str_repeat('x', 100_000));
+
+        $this->reportNow(Failures::refund());
+
+        $message = $this->crumbs()[0]['message'];
+        $this->assertTrue(mb_check_encoding($message, 'UTF-8'));
+        $this->assertStringStartsWith('Bad', $message);
+        $this->assertStringNotContainsString("\x07", $message);
+        $this->assertLessThanOrEqual(500, mb_strlen($message));
     }
 }
