@@ -55,7 +55,7 @@ final class MoreContextTest extends TestCase
         $this->postJson('/pay', ['amount' => 20] + array_fill_keys(range('a', 'h'), str_repeat('x', 900)))->assertStatus(500);
 
         [$form, $json] = Occurrence::query()->orderBy('id')->get()->all();
-        $this->assertSame(['amount' => 10, 'card_number' => '[redacted]', 'password' => '[redacted]', 'receipt' => '[file: scan.pdf]'], $form->request['body'] ?? null);
+        $this->assertEquals(['amount' => 10, 'card_number' => '[redacted]', 'password' => '[redacted]', 'receipt' => '[file: scan.pdf]'], $form->request['body'] ?? null);
         $this->assertSame(['amount', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], $json->request['body']['keys'] ?? null);
 
         $this->get('/errors/'.$form->issue_id.'?occurrence='.$form->id)->assertSee('Request body')->assertSee('scan.pdf');

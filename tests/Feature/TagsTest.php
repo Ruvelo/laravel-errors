@@ -47,7 +47,8 @@ final class TagsTest extends TestCase
         $this->assertSame(2, $issue->users);
 
         $occurrence = $issue->occurrenceRecords()->latest('id')->firstOrFail();
-        $this->assertSame([
+        // MySQL's JSON columns keep keys in their own order.
+        $this->assertEquals([
             'release' => 'v2.1.0',
             'environment' => 'testing',
             'url' => 'GET /checkout/{step}',

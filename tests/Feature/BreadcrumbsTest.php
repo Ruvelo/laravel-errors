@@ -79,7 +79,7 @@ final class BreadcrumbsTest extends TestCase
 
         $crumbs = $this->crumbs();
         $this->assertSame(['Processing App\Jobs\SendInvoice', 'From this job'], array_column($crumbs, 'message'));
-        $this->assertSame(['queue' => 'emails', 'attempt' => 2], $crumbs[0]['data']);
+        $this->assertEquals(['queue' => 'emails', 'attempt' => 2], $crumbs[0]['data']);
 
         event(new JobProcessing('sync', $this->createConfiguredStub(Job::class, ['resolveName' => 'App\Jobs\Notify'])));
         $this->reportNow(Failures::charge(1));
@@ -101,7 +101,7 @@ final class BreadcrumbsTest extends TestCase
 
         $kept = $this->crumbs();
         $this->assertSame(['Step 4', 'Step 5', 'Signed in with Bearer [redacted]'], array_column($kept, 'message'));
-        $this->assertSame(['password' => '[redacted]', 'user' => 7], $kept[2]['data']);
+        $this->assertEquals(['password' => '[redacted]', 'user' => 7], $kept[2]['data']);
     }
 
     public function test_they_can_be_switched_off(): void
