@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Facade;
  * @method static int countSince(\Illuminate\Support\Carbon $since)
  * @method static list<array{exception: string, message: string, where: string, occurrences: int, last_seen_at: string|null}> recent(\Illuminate\Support\Carbon $since, int $limit = 5)
  * @method static int dropped()
+ * @method static void assertRecorded(string|\Closure $exception, ?\Closure $callback = null)
+ * @method static void assertNotRecorded(string|\Closure $exception, ?\Closure $callback = null)
+ * @method static void assertNothingRecorded()
  *
  * @see \Ruvelo\Errors\Errors
  */

@@ -9,6 +9,8 @@
     <p class="muted mono">{{ $issue->exception }}@if ($issue->location() !== '') · {{ $issue->location() }}@endif</p>
     <div class="message-box">{{ $issue->message }}</div>
 
+    @php($markdown = \Ruvelo\Errors\Links::markdown($issue, $occurrence))
+    @php($newIssue = \Ruvelo\Errors\Links::newIssue($issue, $occurrence))
     <div class="actions">
         @foreach (['resolved' => 'Resolve', 'ignored' => 'Ignore', 'open' => 'Reopen'] as $value => $label)
             @continue($issue->status === $value)
@@ -18,7 +20,20 @@
                 <button type="submit" @class(['primary' => $value === 'resolved'])>{{ $label }}</button>
             </form>
         @endforeach
+        <button type="button" data-copy="errors-markdown">Copy as Markdown</button>
+        @if ($newIssue)<a class="button" href="{{ $newIssue }}" target="_blank" rel="noopener noreferrer">Create issue</a>@endif
     </div>
+    <textarea id="errors-markdown" class="visually-hidden" readonly tabindex="-1" aria-hidden="true">{{ $markdown }}</textarea>
+    <script @if (class_exists(\Illuminate\Support\Facades\Vite::class) && \Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
+        document.querySelectorAll('[data-copy]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var source = document.getElementById(button.dataset.copy), label = button.textContent;
+                var done = function () { button.textContent = 'Copied'; setTimeout(function () { button.textContent = label; }, 1500); };
+                if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(source.value).then(done); return; }
+                source.select(); document.execCommand('copy'); done();
+            });
+        });
+    </script>
 
     <dl class="facts">
         <div><dt>Occurrences</dt><dd>{{ number_format($issue->occurrences) }}</dd></div>
@@ -49,6 +64,15 @@
             <div class="message-box">{{ $occurrence->message }}</div>
         @endif
 
+        @if (! empty($occurrence->previous))
+            <h2>Caused by</h2>
+            <ol class="chain">
+                @foreach ($occurrence->previous as $cause)
+                    <li><span class="mono">{{ $cause['exception'] }}</span>@if (($cause['where'] ?? '') !== '')<span class="muted mono"> · {{ $cause['where'] }}</span>@endif @if ($cause['message'] !== $occurrence->message)<div class="message-box">{{ $cause['message'] }}</div>@endif</li>
+                @endforeach
+            </ol>
+        @endif
+
         <h2>Stack trace</h2>
         @php($frames = $occurrence->trace ?? [])
         @php($groups = [])
@@ -65,14 +89,14 @@
             @foreach ($groups as $group)
                 @if ($group['app'])
                     @foreach ($group['frames'] as $frame)
-                        @include('ruvelo-errors::frame', ['frame' => $frame, 'open' => isset($frame['code']) && ! $opened])
+                        @include('ruvelo-errors::frame', ['frame' => $frame, 'open' => isset($frame['code']) && ! $opened, 'release' => $occurrence->release])
                         @php($opened = $opened || isset($frame['code']))
                     @endforeach
                 @else
                     <details class="vendor-group" @if ($loop->first) open @endif>
                         <summary>{{ count($group['frames']) }} {{ count($group['frames']) === 1 ? 'frame' : 'frames' }} in the framework and packages</summary>
                         @foreach ($group['frames'] as $frame)
-                            @include('ruvelo-errors::frame', ['frame' => $frame, 'open' => false])
+                            @include('ruvelo-errors::frame', ['frame' => $frame, 'open' => false, 'release' => $occurrence->release])
                         @endforeach
                     </details>
                 @endif

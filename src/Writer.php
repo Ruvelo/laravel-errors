@@ -27,6 +27,8 @@ final class Writer
 {
     private const DROPPED_KEY = 'ruvelo-errors:dropped';
 
+    private ?bool $hasPrevious = null;
+
     public function __construct(
         private readonly Cache $cache,
         private readonly Dispatcher $events,
@@ -43,7 +45,10 @@ final class Writer
             [$issue, $change] = $this->issue($report);
 
             $this->countDay($issue, $report);
-            $this->occurrence($issue, $report);
+
+            if ($change !== 'ignored') {
+                $this->occurrence($issue, $report);
+            }
         } catch (Throwable $e) {
             $this->log('Ruvelo Errors could not record an error', $report, $e);
 
@@ -103,7 +108,10 @@ final class Writer
     }
 
     /**
-     * @return array{Issue, 'created'|'regressed'|'seen'}
+     * An ignored error is only counted: its message stays, and no occurrence
+     * is kept.
+     *
+     * @return array{Issue, 'created'|'regressed'|'seen'|'ignored'}
      */
     private function issue(Report $report): array
     {
@@ -131,6 +139,15 @@ final class Writer
             }
         }
 
+        $query = Issue::query()->whereKey($issue->getKey());
+
+        if ($issue->status === Issue::IGNORED) {
+            $query->clone()->update(['last_seen_at' => $report->at, 'updated_at' => Carbon::now()]);
+            $query->clone()->increment('occurrences', $report->count);
+
+            return [$issue->refresh(), 'ignored'];
+        }
+
         $regressed = $issue->status === Issue::RESOLVED;
 
         $updates = [
@@ -145,8 +162,6 @@ final class Writer
         if ($regressed) {
             $updates += ['status' => Issue::OPEN, 'regressed_at' => $report->at, 'resolved_at' => null];
         }
-
-        $query = Issue::query()->whereKey($issue->getKey());
 
         if ($regressed) {
             // Only one request gets to say it came back.
@@ -186,7 +201,14 @@ final class Writer
 
     private function occurrence(Issue $issue, Report $report): void
     {
-        Occurrence::query()->create(['issue_id' => $issue->id, 'created_at' => $report->at] + $report->occurrence);
+        $occurrence = $report->occurrence;
+
+        // Added in 1.1: written once its migration has run.
+        if (! $this->hasPreviousColumn($issue)) {
+            unset($occurrence['previous']);
+        }
+
+        Occurrence::query()->create(['issue_id' => $issue->id, 'created_at' => $report->at] + $occurrence);
 
         $keep = max(1, (int) config('errors.occurrences_per_issue', 20));
 
@@ -200,6 +222,11 @@ final class Writer
         if ($old->isNotEmpty()) {
             Occurrence::query()->whereKey($old->all())->delete();
         }
+    }
+
+    private function hasPreviousColumn(Issue $issue): bool
+    {
+        return $this->hasPrevious ??= $issue->getConnection()->getSchemaBuilder()->hasColumn('error_occurrences', 'previous');
     }
 
     private function db(Issue $issue): ConnectionInterface

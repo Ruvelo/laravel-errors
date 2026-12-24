@@ -6,19 +6,23 @@ namespace Ruvelo\Errors\Capture;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use PDOException;
 use Ruvelo\Errors\Writer;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -65,7 +69,11 @@ final class Recorder
      */
     private \WeakMap $seen;
 
-    private bool $deferring = false;
+    /** The app whose termination will write what's waiting (an id: each Octane request has its own). */
+    private ?int $deferredFor = null;
+
+    /** A job or task just failed: the error reported next is its, and then it's over. */
+    private bool $sourceEnding = false;
 
     private bool $atShutdown = false;
 
@@ -84,12 +92,23 @@ final class Recorder
     private bool $releaseRead = false;
 
     public function __construct(
-        private readonly Application $app,
+        private readonly Application $base,
         private readonly Writer $writer,
         private readonly StackTrace $trace,
         private readonly Fingerprint $fingerprint,
     ) {
         $this->seen = new \WeakMap;
+    }
+
+    /**
+     * The container serving now: under Octane, the request's sandbox rather
+     * than the application the recorder was made in.
+     */
+    private function app(): Application
+    {
+        $current = Container::getInstance();
+
+        return $current instanceof Application ? $current : $this->base;
     }
 
     public function capture(Throwable $e): void
@@ -102,12 +121,22 @@ final class Recorder
 
         $this->recording = true;
 
+        // Out of memory: PHP leaves almost nothing to record it with.
+        if (str_starts_with($e->getMessage(), 'Allowed memory size of')) {
+            @ini_set('memory_limit', (string) (memory_get_usage(true) + 32 * 1024 * 1024));
+        }
+
         try {
             if ($this->ignores($e)) {
                 return;
             }
 
             $report = $this->report($e);
+
+            if ($this->sourceEnding) {
+                $this->sourceEnding = false;
+                $this->job = $this->task = null;
+            }
 
             if (isset($this->pending[$report->fingerprint])) {
                 $this->pending[$report->fingerprint]->count++;
@@ -116,11 +145,25 @@ final class Recorder
             }
 
             $this->defers() ? $this->deferFlush() : $this->flushNow();
-        } catch (Throwable) {
-            // Losing one error is better than adding one.
+        } catch (Throwable $failure) {
+            // Losing one error is better than adding one: say so, and go on.
+            try {
+                Log::warning('Ruvelo Errors could not record an error', [
+                    'error' => $e::class,
+                    'reason' => $failure::class.': '.mb_strimwidth($failure->getMessage(), 0, 300, '…'),
+                ]);
+            } catch (Throwable) {
+                // Nowhere left to say it.
+            }
         } finally {
             $this->recording = false;
         }
+    }
+
+    /** The job or scheduled task running failed: the next error reported belongs to it. */
+    public function sourceFailed(): void
+    {
+        $this->sourceEnding = true;
     }
 
     /** Writes what's waiting. Safe to call at any time, any number of times. */
@@ -230,29 +273,31 @@ final class Recorder
      */
     private function httpRequest(): ?Request
     {
-        if (! $this->app->bound('request')) {
+        if (! $this->app()->bound('request')) {
             return null;
         }
 
-        $request = $this->app->make('request');
+        $request = $this->app()->make('request');
 
         if (! $request instanceof Request) {
             return null;
         }
 
-        return ! $this->app->runningInConsole() || ! $request->server->has('argv') ? $request : null;
+        return ! $this->app()->runningInConsole() || ! $request->server->has('argv') ? $request : null;
     }
 
     private function deferFlush(): void
     {
-        if ($this->deferring) {
+        $app = $this->app();
+
+        if ($this->deferredFor === spl_object_id($app)) {
             return;
         }
 
-        $this->deferring = true;
+        $this->deferredFor = spl_object_id($app);
 
-        $this->app->terminating(function (): void {
-            $this->deferring = false;
+        $app->terminating(function (): void {
+            $this->deferredFor = null;
             $this->flush();
         });
 
@@ -303,7 +348,7 @@ final class Recorder
     {
         try {
             $name = config('errors.connection');
-            $connection = $this->app->make('db')->connection(is_string($name) && $name !== '' ? $name : null);
+            $connection = $this->app()->make('db')->connection(is_string($name) && $name !== '' ? $name : null);
 
             return $connection instanceof Connection ? $connection : null;
         } catch (Throwable) {
@@ -323,7 +368,7 @@ final class Recorder
             return false;
         }
 
-        $manager = $this->app->bound('db.transactions') ? $this->app->make('db.transactions') : null;
+        $manager = $this->app()->bound('db.transactions') ? $this->app()->make('db.transactions') : null;
 
         if (! $manager instanceof DatabaseTransactionsManager) {
             return true;
@@ -339,30 +384,63 @@ final class Recorder
     {
         $e = Fingerprint::unwrap($outer);
         $redactor = $this->redactor();
-        $frame = $this->trace->firstAppFrame($e);
-        $message = mb_strimwidth($redactor->message(Text::clean($e->getMessage(), 4000)), 0, 2000, '…');
+        $frames = $this->trace->frames($e);
+        $frame = StackTrace::appFrame($frames);
+        $message = mb_strimwidth($redactor->message(Text::clean(Fingerprint::message($e), 4000)), 0, 2000, '…');
 
         return new Report(
-            fingerprint: $this->fingerprint->for($e),
-            exception: $e::class,
+            fingerprint: $this->fingerprint->for($e, $frames),
+            exception: Fingerprint::className($e),
             message: $message,
             file: $frame['file'] ?? Text::clean($this->relative($e->getFile()), 500),
             line: $frame === null ? $e->getLine() : ($frame['line'] ?: null),
             occurrence: [
-                'exception' => $outer::class,
+                'exception' => Fingerprint::className($outer),
                 'message' => $message,
-                'trace' => $this->trace->frames($e),
+                'trace' => $frames,
                 'request' => $this->request($redactor),
                 'context' => $this->context($redactor),
+                'previous' => $this->previous($e, $redactor),
                 'user_id' => $this->userId(),
                 'source' => $this->source(),
                 'release' => $this->release(),
-                'environment' => mb_substr((string) $this->app->environment(), 0, 64),
+                'environment' => mb_substr((string) $this->app()->environment(), 0, 64),
                 'php' => PHP_VERSION,
-                'laravel' => $this->app->version(),
+                'laravel' => $this->app()->version(),
             ],
             at: Carbon::now(),
         );
+    }
+
+    /**
+     * The exceptions this one was thrown because of, closest first: the
+     * "Caused by" a wrapped error hides behind. A query error's driver
+     * exception is left out: its message is the query error's, with the
+     * bound values.
+     *
+     * @return list<array{exception: string, message: string, where: string}>|null
+     */
+    private function previous(Throwable $e, Redactor $redactor): ?array
+    {
+        $chain = [];
+
+        for ($outer = $e, $inner = $e->getPrevious(); $inner !== null && count($chain) < 5; $outer = $inner, $inner = $inner->getPrevious()) {
+            if ($outer instanceof QueryException && $inner instanceof PDOException) {
+                continue;
+            }
+
+            $frame = $this->trace->firstAppFrame($inner);
+
+            $chain[] = [
+                'exception' => Fingerprint::className($inner),
+                'message' => mb_strimwidth($redactor->message(Text::clean(Fingerprint::message($inner), 2000)), 0, 1000, '…'),
+                'where' => Text::clean($frame === null
+                    ? $this->relative($inner->getFile()).':'.$inner->getLine()
+                    : $frame['file'].($frame['line'] ? ':'.$frame['line'] : ''), 500),
+            ];
+        }
+
+        return $chain === [] ? null : $chain;
     }
 
     private function redactor(): Redactor
@@ -393,11 +471,39 @@ final class Recorder
 
         return array_filter([
             'method' => $request->method(),
-            'url' => Text::clean($redactor->url($request->fullUrl()), 2000),
+            'url' => Text::clean($redactor->url($this->pathRedacted($request, $redactor)), 2000),
             'route' => is_object($route) && method_exists($route, 'getName') ? ($route->getName() ?? (method_exists($route, 'uri') ? $route->uri() : null)) : null,
             'headers' => $headers === [] ? null : $headers,
             'ip' => config('errors.request.ip') ? $request->ip() : null,
         ], fn ($value): bool => $value !== null);
+    }
+
+    /**
+     * The URL with route parameters named like secrets blanked in its path:
+     * /reset-password/{token}, /email/verify/{id}/{hash}.
+     */
+    private function pathRedacted(Request $request, Redactor $redactor): string
+    {
+        $url = $request->fullUrl();
+        $route = $request->route();
+
+        if (! is_object($route) || ! method_exists($route, 'parameters')) {
+            return $url;
+        }
+
+        try {
+            $parameters = (array) $route->parameters();
+        } catch (Throwable) {
+            return $url;
+        }
+
+        foreach ($parameters as $name => $value) {
+            if ((is_string($value) || is_int($value)) && (string) $value !== '' && $redactor->isSecret((string) $name)) {
+                $url = (string) preg_replace('#/'.preg_quote(rawurlencode((string) $value), '#').'(?=[/?\#]|$)#', '/'.Redactor::MASK, $url);
+            }
+        }
+
+        return $url;
     }
 
     /**
@@ -430,12 +536,12 @@ final class Recorder
     private function userId(): ?string
     {
         try {
-            if (! $this->app->bound('auth')) {
+            if (! $this->app()->bound('auth')) {
                 return null;
             }
 
             /** @var Factory $auth */
-            $auth = $this->app->make('auth');
+            $auth = $this->app()->make('auth');
 
             // Only a user already loaded: reading one from the database here
             // could be the very thing that's failing.
@@ -455,15 +561,17 @@ final class Recorder
 
     private function source(): ?string
     {
-        $source = $this->task ?? $this->job ?? ($this->commands === [] ? $this->finished : $this->commands[array_key_last($this->commands)]);
-
-        if ($source !== null) {
-            return Text::clean($source, 500);
-        }
-
+        // A web request is the source of what fails in it, whatever ran in
+        // this process before (a long-lived worker serves many).
         $request = $this->httpRequest();
 
-        return $request !== null ? Text::clean($request->method().' /'.ltrim($request->path(), '/'), 500) : null;
+        if ($request !== null) {
+            return Text::clean($request->method().' /'.ltrim($request->path(), '/'), 500);
+        }
+
+        $source = $this->task ?? $this->job ?? ($this->commands === [] ? $this->finished : $this->commands[array_key_last($this->commands)]);
+
+        return $source === null ? null : Text::clean($source, 500);
     }
 
     private function release(): ?string
@@ -476,7 +584,7 @@ final class Recorder
 
         if (! $this->releaseRead) {
             $this->releaseRead = true;
-            $this->release = GitRelease::read($this->app->basePath());
+            $this->release = GitRelease::read($this->app()->basePath());
         }
 
         return $this->release;
@@ -484,7 +592,7 @@ final class Recorder
 
     private function relative(string $file): string
     {
-        $root = rtrim(str_replace('\\', '/', $this->app->basePath()), '/').'/';
+        $root = rtrim(str_replace('\\', '/', $this->app()->basePath()), '/').'/';
         $file = str_replace('\\', '/', $file);
 
         return str_starts_with($file, $root) ? substr($file, strlen($root)) : $file;

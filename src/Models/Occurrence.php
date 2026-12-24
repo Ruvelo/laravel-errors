@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property list<Frame> $trace
  * @property array<string, mixed>|null $request
  * @property array<string, mixed>|null $context
+ * @property list<array{exception: string, message: string, where: string}>|null $previous
  * @property string|null $user_id
  * @property string|null $source
  * @property string|null $release
@@ -40,6 +41,7 @@ class Occurrence extends Model
         'trace' => 'array',
         'request' => 'array',
         'context' => 'array',
+        'previous' => 'array',
     ];
 
     public function getConnectionName(): ?string

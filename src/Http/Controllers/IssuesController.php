@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\Errors\Http\Controllers;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,10 +26,7 @@ final class IssuesController extends Controller
 
         $issues = Issue::query()
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
-            ->when($search !== '', function ($query) use ($search): void {
-                $like = '%'.addcslashes($search, '%_\\').'%';
-                $query->where(fn ($query) => $query->whereLike('exception', $like)->orWhereLike('message', $like)->orWhereLike('file', $like));
-            })
+            ->when($search !== '', fn ($query) => $this->search($query, $search))
             ->orderByDesc($sort)
             ->orderByDesc('id')
             ->paginate(50)
@@ -47,8 +45,9 @@ final class IssuesController extends Controller
         ]);
     }
 
-    public function show(Request $request, Issue $issue): Response
+    public function show(Request $request, string $issue): Response
     {
+        $issue = $this->issue($issue);
         $occurrences = $issue->occurrenceRecords()->orderByDesc('id')->get();
 
         $selected = $request->filled('occurrence')
@@ -63,8 +62,9 @@ final class IssuesController extends Controller
         ]);
     }
 
-    public function status(Request $request, Issue $issue, Errors $errors): RedirectResponse
+    public function status(Request $request, string $issue, Errors $errors): RedirectResponse
     {
+        $issue = $this->issue($issue);
         $status = $request->input('status');
 
         abort_unless(is_string($status) && in_array($status, Issue::STATUSES, true), 422);
@@ -75,6 +75,40 @@ final class IssuesController extends Controller
             Issue::RESOLVED => 'Resolved. If it happens again, it reopens.',
             Issue::IGNORED => 'Ignored. It’s still counted, but never notifies.',
             default => 'Reopened.',
+        });
+    }
+
+    /** By id, so the pages don't depend on the web group's route bindings. */
+    private function issue(string $id): Issue
+    {
+        return Issue::query()->findOrFail((int) $id);
+    }
+
+    /**
+     * The words as typed: % and _ aren't wildcards. SQLite and SQL Server
+     * have no escape character unless told, and SQL Server reads [ too.
+     *
+     * @param  Builder<Issue>  $query
+     */
+    private function search(Builder $query, string $search): void
+    {
+        $driver = $query->getModel()->getConnection()->getDriverName();
+        $special = $driver === 'sqlsrv' ? '%_[\\' : '%_\\';
+        $like = '%'.addcslashes($search, $special).'%';
+
+        $query->where(function (Builder $query) use ($driver, $like): void {
+            if (! in_array($driver, ['sqlite', 'sqlsrv'], true)) {
+                $query->whereLike('exception', $like)->orWhereLike('message', $like)->orWhereLike('file', $like);
+
+                return;
+            }
+
+            // file is a keyword in SQL Server; bracketed there, quoted here.
+            $file = $driver === 'sqlsrv' ? "lower([file]) like lower(?) escape '\\'" : "lower(\"file\") like lower(?) escape '\\'";
+
+            $query->whereRaw("lower(exception) like lower(?) escape '\\'", [$like])
+                ->orWhereRaw("lower(message) like lower(?) escape '\\'", [$like])
+                ->orWhereRaw($file, [$like]);
         });
     }
 

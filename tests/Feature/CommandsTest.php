@@ -47,6 +47,7 @@ final class CommandsTest extends TestCase
             ->assertSuccessful();
 
         $this->artisan('errors:show', ['issue' => $issue->fingerprint])->assertSuccessful();
+        $this->artisan('errors:show', ['issue' => $issue->id, '--json' => true])->expectsOutputToContain('"fingerprint": "'.$issue->fingerprint.'"')->assertSuccessful();
         $this->artisan('errors:show', ['issue' => '999'])->expectsOutputToContain('No error [999]')->assertFailed();
     }
 
@@ -81,6 +82,53 @@ final class CommandsTest extends TestCase
         $this->assertSame(2, Issue::query()->count());
         $this->assertSame(0, Issue::query()->where('exception', \LogicException::class)->count());
         $this->assertSame(1, Occurrence::query()->count());
+    }
+
+    public function test_what_was_stored_is_never_read_as_console_tags(): void
+    {
+        $this->reportNow(new \RuntimeException('Expected <error>, got </> and <href=https://evil.test>link</>'));
+
+        $this->artisan('errors:show', ['issue' => Issue::query()->firstOrFail()->id])
+            ->expectsOutputToContain('Expected <error>, got </> and <href=https://evil.test>link</>')
+            ->assertSuccessful();
+        $this->artisan('errors:list')->expectsOutputToContain('Expected <error>')->assertSuccessful();
+        $this->artisan('errors:list --json')->expectsOutputToContain('Expected <error>, got </>')->assertSuccessful();
+    }
+
+    public function test_doctor(): void
+    {
+        config(['errors.notifications.mail' => ['ops@shop.test'], 'mail.default' => 'log', 'errors.release' => 'v2.1']);
+
+        $this->artisan('errors:doctor')
+            ->expectsOutputToContain('Recording')
+            ->expectsOutputToContain('the mailer is log')
+            ->expectsOutputToContain('v2.1 (ERRORS_RELEASE)')
+            ->expectsOutputToContain('nobody can see them here')
+            ->expectsOutputToContain('Errors are recorded')
+            ->assertSuccessful();
+    }
+
+    public function test_doctor_fails_without_the_tables(): void
+    {
+        Schema::drop('error_counts');
+
+        $this->artisan('errors:doctor')->expectsOutputToContain('no error_counts table')->expectsOutputToContain('1 thing to fix')->assertFailed();
+    }
+
+    public function test_doctor_fails_when_recording_is_off(): void
+    {
+        config(['errors.enabled' => false]);
+
+        $this->artisan('errors:doctor')->expectsOutputToContain('ERRORS_ENABLED=false')->assertFailed();
+    }
+
+    public function test_prune_can_be_left_to_the_app(): void
+    {
+        config(['errors.prune.schedule' => false]);
+
+        $events = collect($this->app->make(Schedule::class)->events());
+
+        $this->assertNull($events->first(fn ($event): bool => str_contains((string) $event->command, 'errors:prune')));
     }
 
     public function test_prune_is_scheduled_daily(): void
@@ -155,5 +203,27 @@ final class CommandsTest extends TestCase
         $this->artisan('errors:import --table=old_errors --status=resolved')->assertSuccessful();
 
         $this->assertSame(Issue::RESOLVED, Issue::query()->firstOrFail()->status);
+    }
+
+    public function test_import_a_table_without_an_id_and_long_fingerprints(): void
+    {
+        Schema::create('old_errors', function (Blueprint $table) {
+            $table->string('fingerprint', 100);
+            $table->string('exception');
+            $table->text('message');
+            $table->timestamps();
+        });
+        DB::table('old_errors')->insert([
+            ['fingerprint' => str_repeat('d', 80), 'exception' => '', 'message' => "binary \x00 here\x07", 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $this->artisan('errors:import --table=old_errors')->expectsOutputToContain('Imported 1 error')->assertSuccessful();
+        $this->artisan('errors:import --table=old_errors')->expectsOutputToContain('skipped 1 already there')->assertSuccessful();
+
+        $issue = Issue::query()->firstOrFail();
+        $this->assertSame(str_repeat('d', 64), $issue->fingerprint);
+        $this->assertSame('Exception', $issue->exception);
+        $this->assertTrue(mb_check_encoding($issue->message, 'UTF-8'));
+        $this->assertStringNotContainsString("\x00", $issue->message);
     }
 }

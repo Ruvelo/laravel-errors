@@ -45,6 +45,7 @@
         .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
         .tabs a { display: inline-block; padding: 5px 12px; border-radius: 999px; color: var(--errors-text-2); background: var(--errors-subtle); border: 1px solid var(--errors-line); font-size: 14px; }
         .tabs a[aria-current="page"] { background: var(--errors-accent); color: var(--errors-on-accent); border-color: var(--errors-accent); }
+        .tabs a[aria-current="page"] .muted { color: inherit; opacity: .75; }
         .tabs a:hover { text-decoration: none; }
         .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
         input[type=search] { font: inherit; padding: 7px 12px; border: 1px solid var(--errors-line); border-radius: var(--errors-radius); background: var(--errors-bg); color: var(--errors-ink); min-width: 260px; }
@@ -76,6 +77,12 @@
         .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         .actions form { margin: 0; }
         .message-box { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; }
+        .frame .loc + .frame-links, .frame .frame-links { flex: none; } .frame .loc { margin-left: auto; }
+        .frame-links { display: inline-flex; gap: 10px; font-size: 12px; font-family: var(--errors-sans); }
+        .frame-links a { color: var(--errors-text-3); }
+        .frame-links a:hover { color: var(--errors-accent); }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+        .chain { list-style: none; margin: 0; padding: 0; } .chain li { margin: 0 0 14px; } .chain .message-box { margin-top: 6px; }
         .frames { border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); overflow: hidden; }
         .frame { border-top: 1px solid var(--errors-line); }
         .frame:first-child { border-top: 0; }

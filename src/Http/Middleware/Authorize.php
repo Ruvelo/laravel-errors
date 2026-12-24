@@ -9,13 +9,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
-/** The viewErrors gate: local only, unless the app defines it. */
+/**
+ * The viewErrors gate: local only, unless the app defines it. The pages
+ * show traces and requests, so they're never framed, cached or sniffed.
+ */
 final class Authorize
 {
     public function handle(Request $request, Closure $next): Response
     {
         abort_unless(Gate::allows('viewErrors'), 403);
 
-        return $next($request);
+        $response = $next($request);
+
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Referrer-Policy', 'same-origin');
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 }

@@ -7,6 +7,7 @@ namespace Ruvelo\Errors;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\Assert as PHPUnit;
 use Ruvelo\Errors\Capture\Fingerprint;
 use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Models\Issue;
@@ -95,6 +96,8 @@ class Errors
             'status' => $status,
             'resolved_at' => $status === Issue::RESOLVED ? Carbon::now() : null,
             'regressed_at' => $status === Issue::OPEN ? $issue->regressed_at : null,
+            // Coming back after being resolved is news, even within the cooldown.
+            'notified_at' => $status === Issue::RESOLVED ? null : $issue->notified_at,
         ])->save();
 
         return $issue;
@@ -162,6 +165,69 @@ class Errors
     public function dropped(): int
     {
         return $this->writer->dropped();
+    }
+
+    /**
+     * In a test: an error of this class (or one the callback accepts) was
+     * recorded. Errors waiting for the end of the request are written first.
+     *
+     * @param  class-string<Throwable>|(Closure(Issue): bool)  $exception
+     * @param  (Closure(Issue): bool)|null  $callback
+     */
+    public function assertRecorded(string|Closure $exception, ?Closure $callback = null): void
+    {
+        $matching = $this->recorded($exception, $callback);
+
+        PHPUnit::assertNotEmpty($matching, is_string($exception)
+            ? "No [{$exception}] error was recorded.".$this->recordedList()
+            : 'No error matching the callback was recorded.'.$this->recordedList());
+    }
+
+    /**
+     * @param  class-string<Throwable>|(Closure(Issue): bool)  $exception
+     * @param  (Closure(Issue): bool)|null  $callback
+     */
+    public function assertNotRecorded(string|Closure $exception, ?Closure $callback = null): void
+    {
+        $matching = $this->recorded($exception, $callback);
+
+        PHPUnit::assertEmpty($matching, is_string($exception)
+            ? "An unexpected [{$exception}] error was recorded: ".($matching[0]->message ?? '')
+            : 'An unexpected error matching the callback was recorded: '.($matching[0]->message ?? ''));
+    }
+
+    public function assertNothingRecorded(): void
+    {
+        $this->flush();
+
+        PHPUnit::assertSame(0, Issue::query()->count(), 'Errors were recorded.'.$this->recordedList());
+    }
+
+    /**
+     * @param  class-string<Throwable>|(Closure(Issue): bool)  $exception
+     * @param  (Closure(Issue): bool)|null  $callback
+     * @return list<Issue>
+     */
+    private function recorded(string|Closure $exception, ?Closure $callback): array
+    {
+        $this->flush();
+
+        if ($exception instanceof Closure) {
+            [$exception, $callback] = [null, $exception];
+        }
+
+        return array_values(Issue::query()
+            ->when($exception !== null, fn ($query) => $query->where('exception', ltrim((string) $exception, '\\')))
+            ->get()
+            ->filter(fn (Issue $issue): bool => $callback === null || $callback($issue) === true)
+            ->all());
+    }
+
+    private function recordedList(): string
+    {
+        $issues = Issue::query()->latest('id')->limit(5)->get();
+
+        return $issues->isEmpty() ? ' Nothing was.' : ' Recorded: '.$issues->map(fn (Issue $issue): string => $issue->exception.' ('.mb_strimwidth($issue->message, 0, 80, '…').')')->implode(', ').'.';
     }
 
     /** The issue's page, when the pages are registered. */

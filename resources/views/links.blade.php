@@ -1,0 +1,1 @@
+<span class="frame-links">@if ($editorUrl)<a href="{{ $editorUrl }}" title="Open in your editor">Editor</a>@endif @if ($sourceUrl)<a href="{{ $sourceUrl }}" target="_blank" rel="noopener noreferrer" title="The code at this release">Source</a>@endif</span>

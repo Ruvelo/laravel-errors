@@ -44,9 +44,11 @@ return [
 
     /*
     | errors:prune runs daily: occurrences older than this many days go,
-    | and resolved or ignored errors not seen for this many days.
+    | and resolved or ignored errors not seen for this many days. Set
+    | schedule to false to run it yourself.
     */
     'prune' => [
+        'schedule' => true,
         'occurrences_after_days' => 30,
         'issues_after_days' => 90,
     ],
@@ -54,7 +56,7 @@ return [
     /*
     | Request data kept with each occurrence. Bodies and cookies never are.
     | Any key that looks like a secret is blanked everywhere: headers,
-    | query strings, context. Words of six letters or more match anywhere in
+    | query strings, context. Words of five letters or more match anywhere in
     | a key (user_password); shorter ones as a whole word of it (api_key,
     | apiKey, but not monkey).
     */
@@ -63,7 +65,7 @@ return [
         'ip' => false,
     ],
 
-    'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin'],
+    'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin', 'hash', 'jwt'],
 
     /*
     | New errors and errors that come back after being resolved. Mail goes to
@@ -74,6 +76,22 @@ return [
         'mail' => array_values(array_filter(array_map('trim', explode(',', (string) env('ERRORS_NOTIFY_MAIL', ''))))),
         'channels' => ['mail'],
         'cooldown_minutes' => 60,
+    ],
+
+    /*
+    | Links from an error's page. editor opens a frame in your editor
+    | (phpstorm, vscode, cursor, zed, sublime… or a URL with {path} and
+    | {line}; null uses app.editor), from editor_path: your checkout, when
+    | it isn't where the app runs. repository (https://github.com/acme/shop,
+    | GitLab or Bitbucket) links frames to the code at the error's release,
+    | and adds "Create issue". source overrides the frame link, with
+    | {release}, {file} and {line}.
+    */
+    'links' => [
+        'editor' => env('ERRORS_EDITOR'),
+        'editor_path' => env('ERRORS_EDITOR_PATH'),
+        'repository' => env('ERRORS_REPOSITORY'),
+        'source' => env('ERRORS_SOURCE_URL'),
     ],
 
     /*
@@ -88,7 +106,7 @@ return [
     | A JSON feed for a dashboard that watches several apps, and the calls to
     | resolve, ignore and reopen from it. Off by default. With a token, it
     | needs `Authorization: Bearer <token>`; without one, give middleware
-    | that checks the caller yourself.
+    | that signs the caller in (auth:sanctum), and the viewErrors gate decides.
     */
     'api' => [
         'enabled' => env('ERRORS_API_ENABLED', false),

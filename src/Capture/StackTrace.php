@@ -75,10 +75,31 @@ final class StackTrace
      */
     public function firstAppFrame(Throwable $e): ?array
     {
-        foreach ($this->frames($e, false) as $frame) {
-            if ($frame['app']) {
-                return $frame;
+        return self::appFrame($this->frames($e, false));
+    }
+
+    /**
+     * The first frame of the app's own code that did something: a
+     * middleware that only passed the request on (`return $next($request)`)
+     * isn't where an error in the framework or a package happened.
+     *
+     * @param  list<Frame>  $frames
+     * @return Frame|null
+     */
+    public static function appFrame(array $frames): ?array
+    {
+        foreach ($frames as $index => $frame) {
+            if (! $frame['app']) {
+                continue;
             }
+
+            $callee = $index > 0 ? $frames[$index - 1]['function'] : '';
+
+            if (str_starts_with($callee, 'Illuminate\\Pipeline\\Pipeline->') && str_contains($callee, '{closure')) {
+                continue;
+            }
+
+            return $frame;
         }
 
         return null;
@@ -95,7 +116,7 @@ final class StackTrace
         return [
             'file' => Text::clean($relative, 500),
             'line' => $line,
-            'function' => Text::clean($function, 500),
+            'function' => Text::clean($this->relativeFunction($function), 500),
             'app' => $this->isApp($file, $relative),
         ];
     }
@@ -161,6 +182,15 @@ final class StackTrace
         }
 
         return $file;
+    }
+
+    /**
+     * PHP 8.4 names a closure after its file: {closure:/var/www/releases/42/routes/web.php:12}.
+     * Relative to the app's root, it stays the same error across deploys.
+     */
+    private function relativeFunction(string $function): string
+    {
+        return str_contains($function, '{closure:') ? str_replace($this->roots(), '', $function) : $function;
     }
 
     /**

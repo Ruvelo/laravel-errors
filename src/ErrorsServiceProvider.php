@@ -6,6 +6,7 @@ namespace Ruvelo\Errors;
 
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -14,6 +15,8 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
@@ -31,6 +34,9 @@ use Throwable;
 
 class ErrorsServiceProvider extends ServiceProvider
 {
+    /** Bound when the app hasn't defined viewErrors and the package's local-only gate stands in. */
+    public const DEFAULT_GATE = 'ruvelo-errors.default-gate';
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/errors.php', 'errors');
@@ -70,13 +76,16 @@ class ErrorsServiceProvider extends ServiceProvider
                 Console\PruneCommand::class,
                 Console\TestCommand::class,
                 Console\ImportCommand::class,
+                Console\DoctorCommand::class,
             ]);
 
             $this->publishes([__DIR__.'/../config/errors.php' => $this->app->configPath('errors.php')], 'errors-config');
             $this->publishes([__DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/ruvelo-errors')], 'errors-views');
 
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-                $schedule->command('errors:prune')->daily()->name('errors:prune')->withoutOverlapping();
+                if (config('errors.prune.schedule', true)) {
+                    $schedule->command('errors:prune')->daily()->name('errors:prune')->withoutOverlapping()->onOneServer();
+                }
             });
         }
     }
@@ -99,6 +108,10 @@ class ErrorsServiceProvider extends ServiceProvider
         $events->listen(ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $recorder()->task($event->task->getSummaryForDisplay()));
         $events->listen([ScheduledTaskFinished::class, ScheduledTaskSkipped::class], fn () => $recorder()->task(null));
 
+        // Laravel reports a failed job's or task's exception after saying it
+        // failed: the next error is still theirs, and then they're over.
+        $events->listen([JobExceptionOccurred::class, JobFailed::class, ScheduledTaskFailed::class], fn () => $recorder()->sourceFailed());
+
         // An error recorded inside a database transaction waits for it to end,
         // so a rollback can't take the error with it.
         $events->listen([TransactionCommitted::class, TransactionRolledBack::class], function (): void {
@@ -113,6 +126,7 @@ class ErrorsServiceProvider extends ServiceProvider
     {
         $this->app->booted(function (): void {
             if (! Gate::has('viewErrors')) {
+                $this->app->instance(self::DEFAULT_GATE, true);
                 Gate::define('viewErrors', fn ($user = null): bool => $this->app->environment('local'));
             }
         });
