@@ -109,6 +109,7 @@ final class Links
         $facts = array_filter([
             $issue->location() !== '' ? '`'.$issue->location().'`' : null,
             number_format($issue->occurrences).' '.($issue->occurrences === 1 ? 'occurrence' : 'occurrences'),
+            ($issue->users ?? 0) > 0 ? number_format($issue->users).' '.($issue->users === 1 ? 'person' : 'people') : null,
             $issue->first_seen_at ? 'first seen '.$issue->first_seen_at->toDateTimeString() : null,
             $issue->last_seen_at ? 'last seen '.$issue->last_seen_at->toDateTimeString() : null,
             $issue->last_release ? 'release `'.$issue->last_release.'`' : null,
@@ -124,6 +125,8 @@ final class Links
                 'Route' => $occurrence->request['route'] ?? null,
                 'Ran from' => $occurrence->source,
                 'Environment' => $occurrence->environment,
+                'Browser' => $occurrence->tags['browser'] ?? null,
+                'System' => $occurrence->tags['os'] ?? null,
                 'Versions' => 'PHP '.$occurrence->php.', Laravel '.$occurrence->laravel,
             ], fn ($value): bool => is_string($value) && $value !== '');
 
@@ -142,6 +145,17 @@ final class Links
                 $lines[] = self::fenced(implode("\n", array_map(
                     fn (array $frame): string => $frame['file'].($frame['line'] ? ':'.$frame['line'] : '').'  '.$frame['function'],
                     $frames,
+                )));
+            }
+
+            $crumbs = array_slice($occurrence->breadcrumbs ?? [], -10);
+
+            if ($crumbs !== []) {
+                $lines[] = '';
+                $lines[] = '**Before it:**';
+                $lines[] = self::fenced(implode("\n", array_map(
+                    fn (array $crumb): string => str_pad(number_format((float) ($crumb['t'] ?? 0), 1).' ms', 12, ' ', STR_PAD_LEFT).'  '.str_pad((string) ($crumb['category'] ?? ''), 6).'  '.mb_strimwidth((string) ($crumb['message'] ?? ''), 0, 160, '…'),
+                    $crumbs,
                 )));
             }
         }

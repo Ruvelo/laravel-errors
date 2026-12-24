@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ruvelo\Errors\Tests\Feature;
+
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Ruvelo\Errors\Capture\Breadcrumbs;
+use Ruvelo\Errors\Links;
+use Ruvelo\Errors\Models\Occurrence;
+use Ruvelo\Errors\Tests\Fixtures\Failures;
+use Ruvelo\Errors\Tests\TestCase;
+
+final class BreadcrumbsTest extends TestCase
+{
+    /** @return list<array<string, mixed>> */
+    private function crumbs(): array
+    {
+        return Occurrence::query()->latest('id')->firstOrFail()->breadcrumbs ?? [];
+    }
+
+    public function test_what_happened_before_the_error_is_kept_with_it(): void
+    {
+        Http::fake(['api.test/*' => Http::response('', 502)]);
+
+        Route::get('/orders/{order}', function () {
+            DB::select('select ? as total', [99]);
+            Log::info('Charging the card');
+            Http::get('https://api.test/charge?api_key=abc');
+
+            throw Failures::refund();
+        })->name('orders.show');
+
+        $this->get('/orders/5')->assertStatus(500);
+
+        $crumbs = $this->crumbs();
+        $this->assertSame(['route', 'query', 'log', 'http'], array_column($crumbs, 'category'));
+        $this->assertSame('GET /orders/{order}', $crumbs[0]['message']);
+        $this->assertSame(['name' => 'orders.show'], $crumbs[0]['data']);
+
+        // The SQL, never its bindings.
+        $this->assertSame('select ? as total', $crumbs[1]['message']);
+        $this->assertArrayHasKey('ms', $crumbs[1]['data']);
+
+        $this->assertSame('Charging the card', $crumbs[2]['message']);
+        $this->assertSame('GET https://api.test/charge?api_key=[redacted]', $crumbs[3]['message']);
+        $this->assertSame(['status' => 502], $crumbs[3]['data']);
+        $this->assertSame('warning', $crumbs[3]['level']);
+
+        foreach ($crumbs as $crumb) {
+            $this->assertLessThanOrEqual(0, $crumb['t']);
+        }
+    }
+
+    public function test_the_package_own_queries_are_left_out(): void
+    {
+        $this->reportNow(Failures::refund());
+        $this->reportNow(Failures::charge(1));
+
+        foreach ($this->crumbs() as $crumb) {
+            $this->assertStringNotContainsString('error_', $crumb['message']);
+        }
+    }
+
+    public function test_each_job_starts_afresh(): void
+    {
+        Log::info('From the job before');
+        event(new JobProcessing('sync', $this->createStub(Job::class)));
+        Log::info('From this job');
+
+        $this->reportNow(Failures::refund());
+
+        $this->assertSame(['From this job'], array_column($this->crumbs(), 'message'));
+    }
+
+    public function test_only_the_latest_are_kept_and_secrets_are_masked(): void
+    {
+        config(['errors.breadcrumbs.max' => 3]);
+        $crumbs = $this->app->make(Breadcrumbs::class);
+
+        foreach (range(1, 5) as $i) {
+            $crumbs->add('step', "Step {$i}");
+        }
+        $crumbs->add('auth', 'Signed in with Bearer abcdefghijklmnop', ['password' => 'hunter2', 'user' => 7, 'nested' => ['no']]);
+
+        $this->reportNow(Failures::refund());
+
+        $kept = $this->crumbs();
+        $this->assertSame(['Step 4', 'Step 5', 'Signed in with Bearer [redacted]'], array_column($kept, 'message'));
+        $this->assertSame(['password' => '[redacted]', 'user' => 7], $kept[2]['data']);
+    }
+
+    public function test_they_can_be_switched_off(): void
+    {
+        config(['errors.breadcrumbs.enabled' => false]);
+        $this->app->make(Breadcrumbs::class)->add('step', 'Hidden');
+
+        $this->reportNow(Failures::refund());
+
+        $this->assertNull(Occurrence::query()->firstOrFail()->breadcrumbs);
+    }
+
+    public function test_the_page_shows_them(): void
+    {
+        Gate::define('viewErrors', fn ($user = null): bool => true);
+        $this->app->make(Breadcrumbs::class)->add('log', 'Charging the card');
+        $this->reportNow(Failures::refund());
+
+        $this->get('/errors/'.$this->onlyIssue()->id)
+            ->assertOk()
+            ->assertSee('Breadcrumbs')
+            ->assertSee('Charging the card');
+    }
+
+    public function test_the_markdown_copy_has_the_last_of_them(): void
+    {
+        $this->app->make(Breadcrumbs::class)->add('log', 'Charging the card');
+        $this->reportNow(Failures::refund());
+
+        $issue = $this->onlyIssue();
+        $markdown = Links::markdown($issue, $issue->occurrenceRecords()->firstOrFail());
+
+        $this->assertStringContainsString('**Before it:**', $markdown);
+        $this->assertStringContainsString('Charging the card', $markdown);
+    }
+}

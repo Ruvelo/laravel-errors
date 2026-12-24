@@ -108,7 +108,7 @@ class Errors
      * fingerprint, exception, message, where, occurrences, first_seen,
      * last_seen, status, regressed and url.
      *
-     * @return list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, url: string|null}>
+     * @return list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, users: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, url: string|null}>
      */
     public function feed(int $limit = 200, ?string $status = null): array
     {
@@ -123,6 +123,7 @@ class Errors
                 'message' => $issue->message,
                 'where' => $issue->location(),
                 'occurrences' => $issue->occurrences,
+                'users' => (int) ($issue->users ?? 0),
                 'first_seen' => $issue->first_seen_at?->toIso8601String(),
                 'last_seen' => $issue->last_seen_at?->toIso8601String(),
                 'status' => $issue->status,

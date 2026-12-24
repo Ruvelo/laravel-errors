@@ -265,6 +265,7 @@ final class RecordingTest extends TestCase
     public function test_recording_never_throws_and_says_why_in_the_log(): void
     {
         Log::spy();
+        Schema::drop('error_tags');
         Schema::drop('error_counts');
         Schema::drop('error_occurrences');
         Schema::drop('error_issues');
@@ -293,7 +294,7 @@ final class RecordingTest extends TestCase
         $feed = Errors::feed();
 
         $this->assertCount(2, $feed);
-        $this->assertSame(['fingerprint', 'exception', 'message', 'where', 'occurrences', 'first_seen', 'last_seen', 'status', 'regressed', 'url'], array_keys($feed[0]));
+        $this->assertSame(['fingerprint', 'exception', 'message', 'where', 'occurrences', 'users', 'first_seen', 'last_seen', 'status', 'regressed', 'url'], array_keys($feed[0]));
         $this->assertSame('RuntimeException', $feed[0]['exception']);
         $this->assertSame(1, Errors::countSince(now()->subDay()));
         $this->assertSame(2, Errors::recent(now()->subDay())[0]['occurrences']);
