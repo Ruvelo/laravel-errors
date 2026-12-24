@@ -50,18 +50,20 @@ final class Redactor
         $clean = [];
 
         foreach ($values as $key => $value) {
+            $key = is_string($key) ? Text::clean($key, 200) : $key;
+
             if ($this->isSecret($key)) {
                 $clean[$key] = self::MASK;
             } elseif (is_array($value)) {
                 $clean[$key] = $depth >= 4 ? '[…]' : $this->values($value, $depth + 1);
             } elseif (is_string($value)) {
-                $clean[$key] = mb_strimwidth($value, 0, 1000, '…');
+                $clean[$key] = Text::clean($value, 1000);
             } elseif (is_scalar($value) || $value === null) {
                 $clean[$key] = $value;
             } elseif ($value instanceof \BackedEnum) {
                 $clean[$key] = $value->value;
             } elseif ($value instanceof \Stringable) {
-                $clean[$key] = mb_strimwidth((string) $value, 0, 1000, '…');
+                $clean[$key] = Text::clean((string) $value, 1000);
             } else {
                 $clean[$key] = get_debug_type($value);
             }

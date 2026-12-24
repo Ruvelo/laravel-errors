@@ -47,7 +47,8 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 
 ## Staying out of the way
 
-- **After the response.** In a web request the error is written once the response has gone, so the visitor waits for nothing. A fatal error that ends PHP is still written, from the shutdown handler. In the console and in queue workers it's written at once.
+- **After the response.** In a web request the error is written once the response has gone, so the visitor waits for nothing. A fatal error that ends PHP is still written, from the shutdown handler. In the console and in queue workers it's written at once, unless a database transaction is open: then it waits for that to end, so a rollback can't take the error with it (the transaction your tests wrap themselves in doesn't count).
+- **Bounded.** Messages are cut at 2,000 characters, context that comes to more than 16 KB is kept as its keys only, and every string is made valid UTF-8, so an error with binary data in it is still recorded.
 - **Once per request.** The same error ten times in one request or job is one write, counting ten.
 - **Storm-proof.** At most 300 writes a minute across the app (`ERRORS_RATE_LIMIT`). Past that, errors are counted as dropped and the pages say so, so a bad deploy can't fill your database or slow it down.
 - **Never makes it worse.** If recording fails, one line goes to your log and that's it: it never throws, never records its own failures, never loops. To keep recording when the main database is what's failing, give it its own connection (`ERRORS_DB_CONNECTION`), an SQLite file for instance.
@@ -219,7 +220,9 @@ The package ships guidelines for [Laravel Boost](https://github.com/laravel/boos
 
 - PHP 8.3+
 - Laravel 12 or 13
-- Any database Laravel supports
+- Any database Laravel supports (tested on SQLite, MySQL, MariaDB and PostgreSQL)
+
+It hasn't been tested under Octane yet.
 
 ## Contributing
 
