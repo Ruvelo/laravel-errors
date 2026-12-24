@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\Errors;
 
+use Closure;
 use Illuminate\Cache\Events\CacheMissed;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -107,28 +108,28 @@ class ErrorsServiceProvider extends ServiceProvider
         $events = $this->app->make(Dispatcher::class);
         $recorder = fn (): Recorder => $this->app->make(Recorder::class);
 
-        $events->listen(CommandStarting::class, fn (CommandStarting $event) => $recorder()->commandStarting((string) $event->command));
-        $events->listen(CommandFinished::class, fn () => $recorder()->commandFinished());
+        $this->on($events, CommandStarting::class, fn (CommandStarting $event) => $recorder()->commandStarting((string) $event->command));
+        $this->on($events, CommandFinished::class, fn () => $recorder()->commandFinished());
 
         // A failing job is reported after JobFailed, so the job is only
         // forgotten when it succeeded or the worker moves on.
-        $events->listen(JobProcessing::class, fn (JobProcessing $event) => $recorder()->job($event->job->resolveName(), $event->connectionName, $event->job->getQueue(), $event->job->attempts()));
-        $events->listen([JobProcessed::class, Looping::class], fn () => $recorder()->job(null));
+        $this->on($events, JobProcessing::class, fn (JobProcessing $event) => $recorder()->job($event->job->resolveName(), $event->connectionName, $event->job->getQueue(), $event->job->attempts()));
+        $this->on($events, [JobProcessed::class, Looping::class], fn () => $recorder()->job(null));
 
         // Likewise, a failing task is reported after ScheduledTaskFailed.
-        $events->listen(ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $recorder()->task($event->task->getSummaryForDisplay()));
-        $events->listen([ScheduledTaskFinished::class, ScheduledTaskSkipped::class], fn () => $recorder()->task(null));
+        $this->on($events, ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $recorder()->task($event->task->getSummaryForDisplay()));
+        $this->on($events, [ScheduledTaskFinished::class, ScheduledTaskSkipped::class], fn () => $recorder()->task(null));
 
         // Laravel reports a failed job's or task's exception after saying it
         // failed: the next error is still theirs, and then they're over.
-        $events->listen([JobExceptionOccurred::class, JobFailed::class, ScheduledTaskFailed::class], fn () => $recorder()->sourceFailed());
+        $this->on($events, [JobExceptionOccurred::class, JobFailed::class, ScheduledTaskFailed::class], fn () => $recorder()->sourceFailed());
 
         $this->breadcrumbs($events);
         $this->logs($events);
 
         // An error recorded inside a database transaction waits for it to end,
         // so a rollback can't take the error with it.
-        $events->listen([TransactionCommitted::class, TransactionRolledBack::class], function (): void {
+        $this->on($events, [TransactionCommitted::class, TransactionRolledBack::class], function (): void {
             if ($this->app->resolved(Recorder::class)) {
                 $this->app->make(Recorder::class)->transactionEnded();
             }
@@ -149,8 +150,9 @@ class ErrorsServiceProvider extends ServiceProvider
         $crumbs = fn (): Breadcrumbs => $this->app->make(Breadcrumbs::class);
         $on = fn (string $source): bool => (bool) config("errors.breadcrumbs.{$source}", true);
 
-        $events->listen('Laravel\Octane\Events\RequestReceived', fn () => $crumbs()->reset());
-        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($crumbs): void {
+        $this->on($events, 'Laravel\Octane\Events\RequestReceived', fn () => $crumbs()->reset());
+
+        $this->on($events, JobProcessing::class, function (JobProcessing $event) use ($crumbs): void {
             // A sync job runs inside the request or command that dispatched it: its crumbs go on.
             if ($event->connectionName !== 'sync') {
                 $crumbs()->reset();
@@ -158,32 +160,38 @@ class ErrorsServiceProvider extends ServiceProvider
 
             $crumbs()->add('job', 'Processing '.$event->job->resolveName(), array_filter(['queue' => $event->job->getQueue(), 'attempt' => $event->job->attempts()]));
         });
-        $events->listen(CommandStarting::class, function (CommandStarting $event) use ($crumbs): void {
+
+        $this->on($events, CommandStarting::class, function (CommandStarting $event) use ($crumbs): void {
             $crumbs()->reset();
             $crumbs()->add('command', 'artisan '.($event->command ?? ''));
         });
 
-        $events->listen(RouteMatched::class, function (RouteMatched $event) use ($crumbs): void {
+        $this->on($events, RouteMatched::class, function (RouteMatched $event) use ($crumbs): void {
             $crumbs()->reset();
             $crumbs()->add('route', $event->request->method().' /'.ltrim($event->route->uri(), '/'), array_filter(['name' => $event->route->getName()]));
         });
 
         if ($on('queries')) {
-            $events->listen(QueryExecuted::class, function (QueryExecuted $event) use ($crumbs): void {
+            $default = config('database.default');
+
+            $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs, $default): void {
                 // The package's own reads and writes aren't what happened before.
-                if (preg_match('/\berror_(issues|occurrences|counts|tags)\b/', $event->sql) === 1) {
+                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags)\b/', $event->sql) === 1) {
                     return;
                 }
 
-                $crumbs()->add('query', $event->sql, array_filter([
-                    'ms' => round((float) $event->time, 1),
-                    'connection' => $event->connectionName === config('database.default') ? null : $event->connectionName,
-                ], fn ($value): bool => $value !== null));
+                $data = ['ms' => round((float) $event->time, 1)];
+
+                if ($event->connectionName !== $default) {
+                    $data['connection'] = $event->connectionName;
+                }
+
+                $crumbs()->add('query', $event->sql, $data);
             });
         }
 
         if ($on('logs')) {
-            $events->listen(MessageLogged::class, function (MessageLogged $event) use ($crumbs): void {
+            $this->on($events, MessageLogged::class, function (MessageLogged $event) use ($crumbs): void {
                 if (! str_starts_with((string) $event->message, 'Ruvelo Errors')) {
                     $crumbs()->add('log', (string) $event->message, [], $event->level);
                 }
@@ -191,20 +199,24 @@ class ErrorsServiceProvider extends ServiceProvider
         }
 
         if ($on('http')) {
-            $events->listen(ResponseReceived::class, fn (ResponseReceived $event) => $crumbs()->add('http', $event->request->method().' '.$this->app->make(Recorder::class)->redactUrl($event->request->url()), ['status' => $event->response->status()], $event->response->failed() ? 'warning' : 'info'));
-            $events->listen(ConnectionFailed::class, fn (ConnectionFailed $event) => $crumbs()->add('http', $event->request->method().' '.$this->app->make(Recorder::class)->redactUrl($event->request->url()), ['status' => 'no response'], 'error'));
+            // URLs are redacted with the rest, only if an error keeps them.
+            $this->on($events, ResponseReceived::class, fn (ResponseReceived $event) => $crumbs()->add('http', $event->request->method().' '.$event->request->url(), ['status' => $event->response->status()], $event->response->failed() ? 'warning' : 'info'));
+            $this->on($events, ConnectionFailed::class, fn (ConnectionFailed $event) => $crumbs()->add('http', $event->request->method().' '.$event->request->url(), ['status' => 'no response'], 'error'));
         }
 
         if ($on('jobs')) {
-            $events->listen(JobQueued::class, fn (JobQueued $event) => $crumbs()->add('job', 'Queued '.(is_object($event->job) ? $event->job::class : (string) $event->job), array_filter(['connection' => $event->connectionName])));
+            $this->on($events, JobQueued::class, fn (JobQueued $event) => $crumbs()->add('job', 'Queued '.(is_object($event->job) ? $event->job::class : (string) $event->job), array_filter(['connection' => $event->connectionName])));
         }
 
         if ($on('mail')) {
-            $events->listen(MessageSent::class, fn (MessageSent $event) => $crumbs()->add('mail', 'Mail sent to '.count($event->message->getTo()).' '.(count($event->message->getTo()) === 1 ? 'recipient' : 'recipients')));
+            $this->on($events, MessageSent::class, function (MessageSent $event) use ($crumbs): void {
+                $to = count($event->message->getTo());
+                $crumbs()->add('mail', 'Mail sent to '.$to.' '.($to === 1 ? 'recipient' : 'recipients'));
+            });
         }
 
         if (config('errors.breadcrumbs.cache', false)) {
-            $events->listen(CacheMissed::class, fn (CacheMissed $event) => $crumbs()->add('cache', 'Missed '.$event->key));
+            $this->on($events, CacheMissed::class, fn (CacheMissed $event) => $crumbs()->add('cache', 'Missed '.$event->key));
         }
     }
 
@@ -220,13 +232,31 @@ class ErrorsServiceProvider extends ServiceProvider
             return;
         }
 
-        $events->listen(MessageLogged::class, function (MessageLogged $event) use ($level): void {
+        $this->on($events, MessageLogged::class, function (MessageLogged $event) use ($level): void {
             if (($event->context['exception'] ?? null) instanceof Throwable || str_starts_with((string) $event->message, 'Ruvelo Errors')) {
                 return;
             }
 
             if (LoggedError::severity($event->level) >= LoggedError::severity($level)) {
                 $this->app->make(Recorder::class)->capture(new LoggedError($event->level, (string) $event->message));
+            }
+        });
+    }
+
+    /**
+     * Every listener of the package runs inside the app's own work (its
+     * queries, jobs, commands, logs): whatever goes wrong in one, that work
+     * goes on.
+     *
+     * @param  string|list<string>  $event
+     */
+    private function on(Dispatcher $events, string|array $event, Closure $handler): void
+    {
+        $events->listen($event, function (...$payload) use ($handler): void {
+            try {
+                $handler(...$payload);
+            } catch (Throwable) {
+                // Nothing to record it with that wouldn't risk the same again.
             }
         });
     }

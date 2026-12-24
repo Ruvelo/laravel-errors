@@ -76,4 +76,16 @@ final class MoreContextTest extends TestCase
         $this->get('/errors')->assertOk()->assertSee('Card declined');
         $this->get('/errors/'.$issue->id)->assertOk()->assertDontSee('<h2>Breakdown</h2>', false);
     }
+
+    public function test_a_broken_tags_table_never_costs_the_error_or_its_occurrence(): void
+    {
+        Schema::drop('error_tags');
+        Schema::create('error_tags', fn ($table) => $table->string('nothing_like_it')->nullable());
+
+        $this->reportNow(Failures::refund());
+
+        $issue = $this->onlyIssue();
+        $this->assertSame(1, $issue->occurrences);
+        $this->assertSame(1, $issue->occurrenceRecords()->count());
+    }
 }

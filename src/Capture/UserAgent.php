@@ -21,7 +21,8 @@ final class UserAgent
      */
     public static function describe(?string $userAgent): array
     {
-        $userAgent = trim((string) $userAgent);
+        // Real agents are far shorter; a forged megabyte one is not read whole.
+        $userAgent = substr(trim((string) $userAgent), 0, 512);
 
         if ($userAgent === '') {
             return ['browser' => null, 'os' => null, 'device' => null];

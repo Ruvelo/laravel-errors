@@ -51,7 +51,6 @@ final class Writer
             [$issue, $change] = $this->issue($report);
 
             $this->countDay($issue, $report);
-            $this->countTags($issue, $report);
 
             if ($change !== 'ignored') {
                 $this->occurrence($issue, $report);
@@ -60,6 +59,13 @@ final class Writer
             $this->log('Ruvelo Errors could not record an error', $report, $e);
 
             return;
+        }
+
+        // The breakdown is extra: the error, its occurrence and its alert never wait on it.
+        try {
+            $this->countTags($issue, $report);
+        } catch (Throwable $e) {
+            $this->log('Ruvelo Errors could not count an error\'s tags', $report, $e);
         }
 
         try {
