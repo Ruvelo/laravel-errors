@@ -6,6 +6,7 @@ namespace Ruvelo\Errors;
 
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Events\ScheduledTaskStarting;
@@ -14,6 +15,8 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
@@ -98,6 +101,10 @@ class ErrorsServiceProvider extends ServiceProvider
         // Likewise, a failing task is reported after ScheduledTaskFailed.
         $events->listen(ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $recorder()->task($event->task->getSummaryForDisplay()));
         $events->listen([ScheduledTaskFinished::class, ScheduledTaskSkipped::class], fn () => $recorder()->task(null));
+
+        // Laravel reports a failed job's or task's exception after saying it
+        // failed: the next error is still theirs, and then they're over.
+        $events->listen([JobExceptionOccurred::class, JobFailed::class, ScheduledTaskFailed::class], fn () => $recorder()->sourceFailed());
 
         // An error recorded inside a database transaction waits for it to end,
         // so a rollback can't take the error with it.

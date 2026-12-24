@@ -15,6 +15,12 @@ final class Text
 {
     public static function clean(string $text, int $width): string
     {
+        // A multi-megabyte message (a dumped response body) is cut first:
+        // only its start can be kept, and cleaning all of it costs.
+        if (strlen($text) > $width * 4 + 16) {
+            $text = substr($text, 0, $width * 4 + 16);
+        }
+
         if (! mb_check_encoding($text, 'UTF-8')) {
             $text = mb_scrub($text, 'UTF-8');
         }

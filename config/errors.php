@@ -54,7 +54,7 @@ return [
     /*
     | Request data kept with each occurrence. Bodies and cookies never are.
     | Any key that looks like a secret is blanked everywhere: headers,
-    | query strings, context. Words of six letters or more match anywhere in
+    | query strings, context. Words of five letters or more match anywhere in
     | a key (user_password); shorter ones as a whole word of it (api_key,
     | apiKey, but not monkey).
     */
@@ -63,7 +63,7 @@ return [
         'ip' => false,
     ],
 
-    'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin'],
+    'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin', 'hash', 'jwt'],
 
     /*
     | New errors and errors that come back after being resolved. Mail goes to

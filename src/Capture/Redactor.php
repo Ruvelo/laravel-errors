@@ -15,10 +15,10 @@ final class Redactor
     public function __construct(private readonly array $words) {}
 
     /**
-     * A word of six letters or more matches anywhere in the key
-     * (`user_password`, `X-Session-Id`); a shorter one only as a whole word
-     * of it (`api_key` and `apiKey`, but not `monkey`; `pin` but not
-     * `shipping`).
+     * A word of five letters or more matches anywhere in the key
+     * (`user_password`, `X-Session-Id`, `accesstoken`); a shorter one only
+     * as a whole word of it (`api_key` and `apiKey`, but not `monkey`;
+     * `pin` but not `shipping`).
      */
     public function isSecret(string|int $key): bool
     {
@@ -33,7 +33,7 @@ final class Redactor
                 continue;
             }
 
-            if (strlen($word) >= 6 ? str_contains($flat, $word) : in_array($word, $words, true)) {
+            if (strlen($word) >= 5 ? str_contains($flat, $word) : in_array($word, $words, true)) {
                 return true;
             }
         }
