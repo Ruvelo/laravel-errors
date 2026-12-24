@@ -1,0 +1,111 @@
+@extends('ruvelo-errors::layout')
+
+@section('title', $issue->shortException())
+
+@section('content')
+    <p class="muted"><a href="{{ route('errors.index') }}">← All errors</a></p>
+
+    <h1>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
+    <p class="muted mono">{{ $issue->exception }}@if ($issue->location() !== '') · {{ $issue->location() }}@endif</p>
+    <div class="message-box">{{ $issue->message }}</div>
+
+    <div class="actions">
+        @foreach (['resolved' => 'Resolve', 'ignored' => 'Ignore', 'open' => 'Reopen'] as $value => $label)
+            @continue($issue->status === $value)
+            <form method="post" action="{{ route('errors.status', $issue) }}">
+                @csrf
+                <input type="hidden" name="status" value="{{ $value }}">
+                <button type="submit" @class(['primary' => $value === 'resolved'])>{{ $label }}</button>
+            </form>
+        @endforeach
+    </div>
+
+    <dl class="facts">
+        <div><dt>Occurrences</dt><dd>{{ number_format($issue->occurrences) }}</dd></div>
+        <div><dt>First seen</dt><dd><time datetime="{{ $issue->first_seen_at?->toIso8601String() }}">{{ $issue->first_seen_at?->toDayDateTimeString() }}</time></dd></div>
+        <div><dt>Last seen</dt><dd><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}">{{ $issue->last_seen_at?->diffForHumans() }}</time></dd></div>
+        @if ($issue->last_release)<div><dt>Last release</dt><dd class="mono">{{ $issue->last_release }}</dd></div>@endif
+        @if ($issue->regressed_at)<div><dt>Came back</dt><dd>{{ $issue->regressed_at->toDayDateTimeString() }}</dd></div>@endif
+        @if ($issue->resolved_at)<div><dt>Resolved</dt><dd>{{ $issue->resolved_at->toDayDateTimeString() }}</dd></div>@endif
+    </dl>
+
+    <h2>Last 30 days</h2>
+    @php($peak = max(1, ...array_values($trend)))
+    <div class="trend" role="img" aria-label="{{ array_sum($trend) }} occurrences in the last 30 days">
+        @foreach ($trend as $day => $n)<i class="{{ $n === 0 ? 'zero' : '' }}" style="height: {{ $n === 0 ? 4 : max(8, (int) round($n / $peak * 100)) }}%" title="{{ $day }}: {{ $n }}"></i>@endforeach
+    </div>
+
+    @if ($occurrence)
+        <h2>Occurrence <span class="muted">· {{ $occurrence->created_at?->toDayDateTimeString() }}</span></h2>
+        @if ($occurrences->count() > 1)
+            <div class="occurrences" aria-label="Latest occurrences">
+                @foreach ($occurrences as $item)
+                    <a href="{{ route('errors.show', [$issue, 'occurrence' => $item->id]) }}" @if ($item->is($occurrence)) aria-current="true" @endif>{{ $item->created_at?->format('M j, H:i:s') }}</a>
+                @endforeach
+            </div>
+        @endif
+
+        @if ($occurrence->message !== $issue->message)
+            <div class="message-box">{{ $occurrence->message }}</div>
+        @endif
+
+        <h2>Stack trace</h2>
+        @php($frames = $occurrence->trace ?? [])
+        @php($groups = [])
+        @foreach ($frames as $frame)
+            @php($last = array_key_last($groups))
+            @if ($last !== null && ! $frame['app'] && ! $groups[$last]['app'])
+                @php($groups[$last]['frames'][] = $frame)
+            @else
+                @php($groups[] = ['app' => (bool) $frame['app'], 'frames' => [$frame]])
+            @endif
+        @endforeach
+        @php($opened = false)
+        <div class="frames">
+            @foreach ($groups as $group)
+                @if ($group['app'])
+                    @foreach ($group['frames'] as $frame)
+                        @include('ruvelo-errors::frame', ['frame' => $frame, 'open' => isset($frame['code']) && ! $opened])
+                        @php($opened = $opened || isset($frame['code']))
+                    @endforeach
+                @else
+                    <details class="vendor-group" @if ($loop->first) open @endif>
+                        <summary>{{ count($group['frames']) }} {{ count($group['frames']) === 1 ? 'frame' : 'frames' }} in the framework and packages</summary>
+                        @foreach ($group['frames'] as $frame)
+                            @include('ruvelo-errors::frame', ['frame' => $frame, 'open' => false])
+                        @endforeach
+                    </details>
+                @endif
+            @endforeach
+        </div>
+
+        <h2>Details</h2>
+        <table class="kv">
+            @foreach (array_filter([
+                'Exception' => $occurrence->exception !== $issue->exception ? $occurrence->exception.' (wrapping it)' : null,
+                'Request' => isset($occurrence->request['method']) ? $occurrence->request['method'].' '.($occurrence->request['url'] ?? '') : null,
+                'Route' => $occurrence->request['route'] ?? null,
+                'Ran from' => $occurrence->source,
+                'User' => $occurrence->user_id,
+                'IP' => $occurrence->request['ip'] ?? null,
+                'Release' => $occurrence->release,
+                'Environment' => $occurrence->environment,
+                'Versions' => 'PHP '.$occurrence->php.' · Laravel '.$occurrence->laravel,
+            ], fn ($value) => $value !== null && $value !== '') as $label => $value)
+                <tr><th scope="row">{{ $label }}</th><td>{{ $value }}</td></tr>
+            @endforeach
+            @foreach (($occurrence->request['headers'] ?? []) as $name => $value)
+                <tr><th scope="row">{{ $name }}</th><td>{{ $value }}</td></tr>
+            @endforeach
+        </table>
+
+        @if (! empty($occurrence->context))
+            <h2>Context</h2>
+            <table class="kv">
+                @foreach ($occurrence->context as $key => $value)
+                    <tr><th scope="row">{{ $key }}</th><td>{{ is_scalar($value) || $value === null ? var_export($value, true) : json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}</td></tr>
+                @endforeach
+            </table>
+        @endif
+    @endif
+@endsection

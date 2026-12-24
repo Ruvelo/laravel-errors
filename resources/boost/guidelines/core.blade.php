@@ -1,0 +1,24 @@
+## ruvelo/laravel-errors
+
+Error tracking stored in the app's database. Every exception Laravel reports is recorded and grouped; nothing to call for that. Don't add Sentry-style `captureException` calls: `report($e)` is enough.
+
+@verbatim
+<code-snippet name="Errors" lang="php">
+use Ruvelo\Errors\Facades\Errors;
+use Ruvelo\Errors\Contracts\Fingerprinted;
+
+report($e);                                  // a caught exception you still want recorded
+Errors::notifyUsing(fn ($issue, string $kind) => User::where('is_admin', true)->get());
+Gate::define('viewErrors', fn (User $user) => $user->is_admin);   // pages at /errors
+
+class PaymentFailed extends RuntimeException implements Fingerprinted
+{
+    public function fingerprint(): ?string { return 'payment:'.$this->gateway; }   // group these together
+}
+</code-snippet>
+@endverbatim
+
+- Commands: `errors:list`, `errors:show {id}`, `errors:resolve {id}`, `errors:ignore {id}`, `errors:reopen {id}`, `errors:test`.
+- Put request-wide values in Laravel's `Context` (tenant, order id): they're saved with each error. Keys named like secrets are blanked.
+- Models: `Ruvelo\Errors\Models\Issue` (status open, resolved or ignored) and `Occurrence`. Events: `IssueCreated`, `IssueRegressed`.
+- `ERRORS_NOTIFY_MAIL` for email alerts; `ERRORS_ENABLED=false` turns recording off.

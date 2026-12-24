@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>@yield('title') · Errors · {{ config('app.name') }}</title>
+    <style>
+        /* Ruvelo house style. Override any --errors-* variable to re-theme. */
+        :root {
+            --errors-bg: #ffffff; --errors-subtle: #f8f8fc; --errors-muted: #f0f0f7; --errors-line: #e4e4ef;
+            --errors-ink: #16162a; --errors-text-2: #4b4b63; --errors-text-3: #74748b;
+            --errors-accent: #3d4eff; --errors-accent-2: #a78bfa; --errors-accent-soft: #eef0ff; --errors-on-accent: #ffffff;
+            --errors-bad: #c4283f; --errors-bad-soft: #fdecef; --errors-ok: #167a4a; --errors-ok-soft: #e8f8ef;
+            --errors-radius: 8px; --errors-radius-lg: 14px;
+            --errors-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            --errors-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+            color-scheme: light;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --errors-bg: #11111c; --errors-subtle: #171725; --errors-muted: #1f1f30; --errors-line: #2a2a3f;
+                --errors-ink: #f1f1f8; --errors-text-2: #b6b6cc; --errors-text-3: #8787a3;
+                --errors-accent: #8f9bff; --errors-accent-2: #c4b5fd; --errors-accent-soft: #1e2150; --errors-on-accent: #0b0b1a;
+                --errors-bad: #ff9cab; --errors-bad-soft: #331520; --errors-ok: #74d6a2; --errors-ok-soft: #0f2b1f;
+                color-scheme: dark;
+            }
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body::before { content: ""; position: fixed; inset: 0 0 auto; height: 3px; z-index: 20; background: linear-gradient(90deg, var(--errors-accent), var(--errors-accent-2)); }
+        body { margin: 0; background: var(--errors-bg); color: var(--errors-ink); font: 15px/1.6 var(--errors-sans); -webkit-font-smoothing: antialiased; }
+        a { color: var(--errors-accent); text-decoration: none; }
+        a:hover { text-decoration: underline; text-underline-offset: 3px; }
+        :focus-visible { outline: 2px solid var(--errors-accent); outline-offset: 2px; border-radius: 4px; }
+        code, pre, .mono { font-family: var(--errors-mono); font-size: 13px; }
+        .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
+        header.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+        header.top .brand { font-weight: 650; color: var(--errors-ink); font-size: 17px; }
+        header.top .brand span { color: var(--errors-text-3); font-weight: 450; }
+        h1 { font-size: 22px; line-height: 1.3; margin: 0 0 6px; overflow-wrap: anywhere; }
+        h2 { font-size: 15px; margin: 32px 0 10px; }
+        .muted { color: var(--errors-text-3); }
+        .notice { background: var(--errors-accent-soft); border-radius: var(--errors-radius); padding: 10px 14px; margin: 0 0 18px; }
+        .notice.bad { background: var(--errors-bad-soft); color: var(--errors-bad); }
+        .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+        .tabs a { display: inline-block; padding: 5px 12px; border-radius: 999px; color: var(--errors-text-2); background: var(--errors-subtle); border: 1px solid var(--errors-line); font-size: 14px; }
+        .tabs a[aria-current="page"] { background: var(--errors-accent); color: var(--errors-on-accent); border-color: var(--errors-accent); }
+        .tabs a:hover { text-decoration: none; }
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+        input[type=search] { font: inherit; padding: 7px 12px; border: 1px solid var(--errors-line); border-radius: var(--errors-radius); background: var(--errors-bg); color: var(--errors-ink); min-width: 260px; }
+        button, .button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: var(--errors-radius); border: 1px solid var(--errors-line); background: var(--errors-subtle); color: var(--errors-ink); cursor: pointer; }
+        button.primary { background: var(--errors-accent); border-color: var(--errors-accent); color: var(--errors-on-accent); }
+        .list { border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); overflow: hidden; }
+        .row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 84px 110px; gap: 16px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--errors-line); color: inherit; }
+        .row:first-child { border-top: 0; }
+        a.row:hover { background: var(--errors-subtle); text-decoration: none; }
+        .row .what { min-width: 0; }
+        .row .what strong { display: block; font-weight: 600; }
+        .row .what .message { display: block; color: var(--errors-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .row .what .where { display: block; color: var(--errors-text-3); font-family: var(--errors-mono); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .row .count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+        .row .seen { text-align: right; color: var(--errors-text-3); font-size: 13.5px; }
+        .row.head { font-size: 12.5px; color: var(--errors-text-3); background: var(--errors-subtle); padding-top: 8px; padding-bottom: 8px; }
+        .spark { display: flex; align-items: flex-end; gap: 2px; height: 26px; }
+        .spark i { flex: 1; background: var(--errors-accent); opacity: .85; border-radius: 1px; min-height: 1px; }
+        .spark i.zero { background: var(--errors-line); }
+        .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; vertical-align: 2px; margin-left: 6px; }
+        .badge.regressed { background: var(--errors-bad-soft); color: var(--errors-bad); }
+        .badge.resolved { background: var(--errors-ok-soft); color: var(--errors-ok); }
+        .badge.ignored { background: var(--errors-muted); color: var(--errors-text-3); }
+        .empty { padding: 48px 16px; text-align: center; color: var(--errors-text-3); }
+        .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 18px 0; }
+        .facts div { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 10px 12px; }
+        .facts dt { font-size: 12px; color: var(--errors-text-3); }
+        .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+        .actions form { margin: 0; }
+        .message-box { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; }
+        .frames { border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); overflow: hidden; }
+        .frame { border-top: 1px solid var(--errors-line); }
+        .frame:first-child { border-top: 0; }
+        .frame summary, .frame .line { display: flex; gap: 12px; justify-content: space-between; padding: 8px 14px; cursor: default; list-style: none; }
+        .frame summary { cursor: pointer; }
+        .frame summary::-webkit-details-marker { display: none; }
+        .frame .fn { font-family: var(--errors-mono); font-size: 13px; overflow-wrap: anywhere; }
+        .frame .loc { font-family: var(--errors-mono); font-size: 12.5px; color: var(--errors-text-3); text-align: right; overflow-wrap: anywhere; }
+        .frame.app .fn { font-weight: 600; }
+        .frame.vendor { background: var(--errors-subtle); }
+        .vendor-group summary { padding: 6px 14px; font-size: 13px; color: var(--errors-text-3); cursor: pointer; border-top: 1px solid var(--errors-line); background: var(--errors-subtle); }
+        pre.code { margin: 0; padding: 8px 0; background: var(--errors-subtle); border-top: 1px solid var(--errors-line); overflow-x: auto; }
+        pre.code span { display: block; padding: 0 14px; }
+        pre.code span.hit { background: var(--errors-bad-soft); }
+        pre.code b { display: inline-block; width: 4ch; color: var(--errors-text-3); font-weight: 400; text-align: right; margin-right: 1.5ch; user-select: none; }
+        table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
+        table.kv th { text-align: left; font-weight: 500; color: var(--errors-text-3); padding: 6px 12px 6px 0; vertical-align: top; width: 160px; }
+        table.kv td { padding: 6px 0; font-family: var(--errors-mono); font-size: 13px; overflow-wrap: anywhere; }
+        table.kv tr { border-top: 1px solid var(--errors-line); }
+        .occurrences { display: flex; flex-wrap: wrap; gap: 6px; }
+        .occurrences a { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--errors-line); color: var(--errors-text-2); }
+        .occurrences a[aria-current="true"] { background: var(--errors-accent-soft); border-color: var(--errors-accent); color: var(--errors-accent); }
+        .trend { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 8px; }
+        .trend i { flex: 1; background: var(--errors-accent); border-radius: 2px; min-height: 2px; }
+        .trend i.zero { background: var(--errors-line); }
+        nav.pages { display: flex; justify-content: space-between; margin-top: 14px; }
+        @media (max-width: 760px) {
+            .row { grid-template-columns: minmax(0, 1fr) 64px; }
+            .row .trendcell, .row .seen { display: none; }
+            input[type=search] { min-width: 0; width: 100%; }
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <a class="brand" href="{{ route('errors.index') }}">Errors <span>· {{ config('app.name') }}</span></a>
+        <span class="muted">{{ app()->environment() }}</span>
+    </header>
+    @if (session('ruvelo-errors.status'))
+        <p class="notice" role="status">{{ session('ruvelo-errors.status') }}</p>
+    @endif
+    @yield('content')
+</div>
+</body>
+</html>

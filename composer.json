@@ -1,0 +1,78 @@
+{
+    "name": "ruvelo/laravel-errors",
+    "description": "Error tracking inside your Laravel app: production errors grouped by where they come from in your code, with the trace, request and release, resolve and regression alerts. Your own database, no service, no JavaScript build.",
+    "keywords": [
+        "laravel",
+        "errors",
+        "exceptions",
+        "error-tracking",
+        "monitoring",
+        "sentry",
+        "self-hosted"
+    ],
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "François Bultez",
+            "homepage": "https://github.com/francoisbultez",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/notifications": "^12.0|^13.0",
+        "illuminate/routing": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "illuminate/view": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.32",
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.5|^12.0",
+        "ruvelo/laravel-inbox": "^1.2"
+    },
+    "suggest": {
+        "ruvelo/laravel-inbox": "Show new and returning errors in an in-app inbox and bell, with per-type preferences (^1.2)"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ruvelo\\Errors\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Ruvelo\\Errors\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Ruvelo\\Errors\\ErrorsServiceProvider"
+            ],
+            "aliases": {
+                "Errors": "Ruvelo\\Errors\\Facades\\Errors"
+            }
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "pint --test",
+        "format": "pint",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

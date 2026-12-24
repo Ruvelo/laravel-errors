@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ruvelo\Errors\Tests\Feature;
+
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Ruvelo\Errors\Models\Issue;
+use Ruvelo\Errors\Tests\Fixtures\Failures;
+use Ruvelo\Errors\Tests\TestCase;
+
+final class PagesTest extends TestCase
+{
+    private function allow(): void
+    {
+        Gate::define('viewErrors', fn ($user = null): bool => true);
+    }
+
+    public function test_the_pages_are_local_only_by_default(): void
+    {
+        $this->get('/errors')->assertForbidden();
+
+        $this->app['env'] = 'local';
+        $this->get('/errors')->assertOk();
+    }
+
+    public function test_the_list(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+        $this->reportNow(Failures::charge(1));
+
+        $this->get('/errors')
+            ->assertOk()
+            ->assertSee('RuntimeException')
+            ->assertSee('Card declined')
+            ->assertSee('tests/Fixtures/Failures.php')
+            ->assertSee('Open <span class="muted">2</span>', false);
+    }
+
+    public function test_search_and_tabs(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+        $this->reportNow(new \LogicException('Basket is empty'));
+        Issue::query()->where('exception', \LogicException::class)->update(['status' => Issue::RESOLVED]);
+
+        $this->get('/errors?q=card')->assertSee('Card declined')->assertDontSee('Basket is empty');
+        $this->get('/errors?status=resolved')->assertSee('Basket is empty')->assertDontSee('Card declined');
+        $this->get('/errors?q=nothing-like-it')->assertSee('No error matches');
+    }
+
+    public function test_an_error_page_shows_the_trace_with_code_and_the_request(): void
+    {
+        $this->allow();
+        Route::get('/pay', fn () => throw Failures::refund());
+        $this->get('/pay?coupon=XMAS');
+
+        $issue = Issue::query()->firstOrFail();
+
+        $this->get('/errors/'.$issue->id)
+            ->assertOk()
+            ->assertSee('Card declined')
+            ->assertSee('Ruvelo\Errors\Tests\Fixtures\Failures::refund')
+            ->assertSee("return new RuntimeException('Card declined');")
+            ->assertSee('GET http://localhost/pay?coupon=XMAS')
+            ->assertSee('frames in the framework and packages');
+    }
+
+    public function test_resolving_ignoring_and_reopening(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+        $issue = Issue::query()->firstOrFail();
+
+        $this->post('/errors/'.$issue->id.'/status', ['status' => 'resolved'])->assertRedirect('/errors/'.$issue->id);
+        $this->assertSame(Issue::RESOLVED, $issue->refresh()->status);
+
+        $this->post('/errors/'.$issue->id.'/status', ['status' => 'ignored']);
+        $this->assertSame(Issue::IGNORED, $issue->refresh()->status);
+
+        $this->post('/errors/'.$issue->id.'/status', ['status' => 'open']);
+        $this->assertSame(Issue::OPEN, $issue->refresh()->status);
+
+        $this->post('/errors/'.$issue->id.'/status', ['status' => 'deleted'])->assertStatus(422);
+    }
+
+    public function test_the_page_warns_when_the_rate_limit_dropped_errors(): void
+    {
+        $this->allow();
+        config(['errors.rate_limit' => 1]);
+
+        $this->reportNow(new \RuntimeException('one'));
+        $this->reportNow(new \RuntimeException('two'));
+
+        $this->get('/errors')->assertSee('1 error was not written in the last hour');
+    }
+}

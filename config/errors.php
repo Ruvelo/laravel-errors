@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+
+    /*
+    | Record errors. Off, nothing is written and the pages stay reachable.
+    */
+    'enabled' => env('ERRORS_ENABLED', true),
+
+    /*
+    | The database connection for the error tables; null is the default one.
+    | A separate connection (an SQLite file, say) keeps recording when the
+    | main database is what's failing.
+    */
+    'connection' => env('ERRORS_DB_CONNECTION'),
+
+    /*
+    | Exceptions never recorded, on top of Laravel's own dontReport list and
+    | the ordinary outcomes of a public app (404s, validation, auth, CSRF,
+    | rate limits, any HTTP error below 500).
+    */
+    'ignore' => [
+        // App\Exceptions\PaymentDeclined::class,
+    ],
+
+    /*
+    | The deploy each error comes from. Null reads the git commit of the
+    | app's checkout (.git/HEAD), which is what a git-pull deploy gives you.
+    */
+    'release' => env('ERRORS_RELEASE'),
+
+    /*
+    | At most this many writes a minute, across the app: during an error
+    | storm the rest are counted as dropped, not written.
+    */
+    'rate_limit' => (int) env('ERRORS_RATE_LIMIT', 300),
+
+    /*
+    | The latest occurrences kept per error, with their trace and request.
+    */
+    'occurrences_per_issue' => 20,
+
+    /*
+    | errors:prune runs daily: occurrences older than this many days go,
+    | and resolved or ignored errors not seen for this many days.
+    */
+    'prune' => [
+        'occurrences_after_days' => 30,
+        'issues_after_days' => 90,
+    ],
+
+    /*
+    | Request data kept with each occurrence. Bodies and cookies never are.
+    | Any key that looks like a secret is blanked everywhere: headers,
+    | query strings, context. Words of six letters or more match anywhere in
+    | a key (user_password); shorter ones as a whole word of it (api_key,
+    | apiKey, but not monkey).
+    */
+    'request' => [
+        'headers' => ['user-agent', 'referer', 'accept', 'content-type', 'accept-language'],
+        'ip' => false,
+    ],
+
+    'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin'],
+
+    /*
+    | New errors and errors that come back after being resolved. Mail goes to
+    | these addresses; Errors::notifyUsing() adds users of your app (who then
+    | get it in their database or Ruvelo Inbox notifications).
+    */
+    'notifications' => [
+        'mail' => array_values(array_filter(array_map('trim', explode(',', (string) env('ERRORS_NOTIFY_MAIL', ''))))),
+        'channels' => ['mail'],
+        'cooldown_minutes' => 60,
+    ],
+
+    /*
+    | The pages. Who may see them is the viewErrors gate: by default, anyone
+    | in the local environment only. Define it to open them in production:
+    | Gate::define('viewErrors', fn (User $user) => $user->is_admin);
+    */
+    'path' => env('ERRORS_PATH', 'errors'),
+    'middleware' => ['web'],
+
+    /*
+    | A JSON feed for a dashboard that watches several apps, and the calls to
+    | resolve, ignore and reopen from it. Off by default. With a token, it
+    | needs `Authorization: Bearer <token>`; without one, give middleware
+    | that checks the caller yourself.
+    */
+    'api' => [
+        'enabled' => env('ERRORS_API_ENABLED', false),
+        'path' => 'api/errors',
+        'token' => env('ERRORS_API_TOKEN'),
+        'middleware' => ['api', 'throttle:30,1'],
+    ],
+
+];
