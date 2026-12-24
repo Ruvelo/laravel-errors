@@ -16,6 +16,17 @@ use Ruvelo\Errors\Tests\TestCase;
 
 final class CommandsTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        // The import tests' own tables, which the migrations don't know about.
+        if (isset($this->app)) {
+            Schema::dropIfExists('error_events');
+            Schema::dropIfExists('old_errors');
+        }
+
+        parent::tearDown();
+    }
+
     public function test_list(): void
     {
         $this->reportNow(Failures::refund());
