@@ -34,6 +34,9 @@ use Throwable;
 
 class ErrorsServiceProvider extends ServiceProvider
 {
+    /** Bound when the app hasn't defined viewErrors and the package's local-only gate stands in. */
+    public const DEFAULT_GATE = 'ruvelo-errors.default-gate';
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/errors.php', 'errors');
@@ -73,6 +76,7 @@ class ErrorsServiceProvider extends ServiceProvider
                 Console\PruneCommand::class,
                 Console\TestCommand::class,
                 Console\ImportCommand::class,
+                Console\DoctorCommand::class,
             ]);
 
             $this->publishes([__DIR__.'/../config/errors.php' => $this->app->configPath('errors.php')], 'errors-config');
@@ -122,6 +126,7 @@ class ErrorsServiceProvider extends ServiceProvider
     {
         $this->app->booted(function (): void {
             if (! Gate::has('viewErrors')) {
+                $this->app->instance(self::DEFAULT_GATE, true);
                 Gate::define('viewErrors', fn ($user = null): bool => $this->app->environment('local'));
             }
         });

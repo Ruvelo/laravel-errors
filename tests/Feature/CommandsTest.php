@@ -95,6 +95,33 @@ final class CommandsTest extends TestCase
         $this->artisan('errors:list --json')->expectsOutputToContain('Expected <error>, got </>')->assertSuccessful();
     }
 
+    public function test_doctor(): void
+    {
+        config(['errors.notifications.mail' => ['ops@shop.test'], 'mail.default' => 'log', 'errors.release' => 'v2.1']);
+
+        $this->artisan('errors:doctor')
+            ->expectsOutputToContain('Recording')
+            ->expectsOutputToContain('the mailer is log')
+            ->expectsOutputToContain('v2.1 (ERRORS_RELEASE)')
+            ->expectsOutputToContain('nobody can see them here')
+            ->expectsOutputToContain('Errors are recorded')
+            ->assertSuccessful();
+    }
+
+    public function test_doctor_fails_without_the_tables(): void
+    {
+        Schema::drop('error_counts');
+
+        $this->artisan('errors:doctor')->expectsOutputToContain('no error_counts table')->expectsOutputToContain('1 thing to fix')->assertFailed();
+    }
+
+    public function test_doctor_fails_when_recording_is_off(): void
+    {
+        config(['errors.enabled' => false]);
+
+        $this->artisan('errors:doctor')->expectsOutputToContain('ERRORS_ENABLED=false')->assertFailed();
+    }
+
     public function test_prune_can_be_left_to_the_app(): void
     {
         config(['errors.prune.schedule' => false]);
