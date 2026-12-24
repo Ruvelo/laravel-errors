@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Assert as PHPUnit;
+use Ruvelo\Errors\Capture\Breadcrumbs;
 use Ruvelo\Errors\Capture\Fingerprint;
 use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Models\Issue;
@@ -23,6 +24,17 @@ class Errors
         private readonly Notifier $notifier,
         private readonly Writer $writer,
     ) {}
+
+    /**
+     * Adds a breadcrumb: something that happened, kept with the next error
+     * of this request, job or command.
+     *
+     * @param  array<string, mixed>  $data  Scalars only are kept
+     */
+    public function breadcrumb(string $category, string $message, array $data = [], string $level = 'info'): void
+    {
+        app(Breadcrumbs::class)->add($category, $message, $data, $level);
+    }
 
     /**
      * Records an exception you caught, as report() would. Laravel's report()

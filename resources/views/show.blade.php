@@ -56,7 +56,7 @@
         <div class="breakdown">
             @foreach ($breakdown as $key => $values)
                 <div>
-                    <h3>{{ $key }}</h3>
+                    <h3>{{ ['url' => 'URL', 'os' => 'System'][$key] ?? $key }}</h3>
                     @foreach ($values as $item)
                         <a href="{{ route('errors.index', ['status' => 'all'] + (in_array($key, ['environment', 'release'], true) ? [$key => $item['value']] : ['tag' => $key.':'.$item['value']])) }}" title="All errors with {{ $key }} {{ $item['value'] }}"><span>{{ $item['value'] }}</span><span class="pct">{{ $item['share'] }}%</span><i style="width: {{ $item['share'] }}%"></i></a>
                     @endforeach

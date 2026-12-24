@@ -10,8 +10,6 @@ namespace Ruvelo\Errors\Capture;
  * buffer, emptied at the start of each one.
  *
  * @phpstan-type Crumb array{t: float, category: string, message: string, level: string, data?: array<string, scalar|null>}
- *
- * @internal
  */
 final class Breadcrumbs
 {

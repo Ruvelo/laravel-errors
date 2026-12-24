@@ -41,7 +41,8 @@
         "ruvelo/laravel-inbox": "^1.2"
     },
     "suggest": {
-        "ruvelo/laravel-inbox": "Show new and returning errors in an in-app inbox and bell, with per-type preferences (^1.2)"
+        "ruvelo/laravel-inbox": "Show new and returning errors in an in-app inbox and bell, with per-type preferences (^1.2)",
+        "ruvelo/laravel-device": "Name browsers, systems and devices more precisely in each error's breakdown (^1.3)"
     },
     "autoload": {
         "psr-4": {

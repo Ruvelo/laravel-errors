@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Ruvelo\Errors\Capture\Breadcrumbs;
+use Ruvelo\Errors\Facades\Errors;
 use Ruvelo\Errors\Links;
 use Ruvelo\Errors\Models\Occurrence;
 use Ruvelo\Errors\Tests\Fixtures\Failures;
@@ -46,7 +47,7 @@ final class BreadcrumbsTest extends TestCase
 
         // The SQL, never its bindings.
         $this->assertSame('select ? as total', $crumbs[1]['message']);
-        $this->assertArrayHasKey('ms', $crumbs[1]['data']);
+        $this->assertSame(['ms'], array_keys($crumbs[1]['data']));
 
         $this->assertSame('Charging the card', $crumbs[2]['message']);
         $this->assertSame('GET https://api.test/charge?api_key=[redacted]', $crumbs[3]['message']);
@@ -71,12 +72,19 @@ final class BreadcrumbsTest extends TestCase
     public function test_each_job_starts_afresh(): void
     {
         Log::info('From the job before');
-        event(new JobProcessing('sync', $this->createStub(Job::class)));
+        event(new JobProcessing('redis', $this->createConfiguredStub(Job::class, ['resolveName' => 'App\Jobs\SendInvoice', 'getQueue' => 'emails', 'attempts' => 2])));
         Log::info('From this job');
 
         $this->reportNow(Failures::refund());
 
-        $this->assertSame(['From this job'], array_column($this->crumbs(), 'message'));
+        $crumbs = $this->crumbs();
+        $this->assertSame(['Processing App\Jobs\SendInvoice', 'From this job'], array_column($crumbs, 'message'));
+        $this->assertSame(['queue' => 'emails', 'attempt' => 2], $crumbs[0]['data']);
+
+        event(new JobProcessing('sync', $this->createConfiguredStub(Job::class, ['resolveName' => 'App\Jobs\Notify'])));
+        $this->reportNow(Failures::charge(1));
+
+        $this->assertSame(['Processing App\Jobs\SendInvoice', 'From this job', 'Card declined', 'Processing App\Jobs\Notify'], array_column($this->crumbs(), 'message'));
     }
 
     public function test_only_the_latest_are_kept_and_secrets_are_masked(): void
@@ -120,7 +128,7 @@ final class BreadcrumbsTest extends TestCase
 
     public function test_the_markdown_copy_has_the_last_of_them(): void
     {
-        $this->app->make(Breadcrumbs::class)->add('log', 'Charging the card');
+        Errors::breadcrumb('payment', 'Charging the card');
         $this->reportNow(Failures::refund());
 
         $issue = $this->onlyIssue();

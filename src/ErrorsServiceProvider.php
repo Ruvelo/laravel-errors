@@ -149,7 +149,19 @@ class ErrorsServiceProvider extends ServiceProvider
         $crumbs = fn (): Breadcrumbs => $this->app->make(Breadcrumbs::class);
         $on = fn (string $source): bool => (bool) config("errors.breadcrumbs.{$source}", true);
 
-        $events->listen([JobProcessing::class, CommandStarting::class, 'Laravel\Octane\Events\RequestReceived'], fn () => $crumbs()->reset());
+        $events->listen('Laravel\Octane\Events\RequestReceived', fn () => $crumbs()->reset());
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($crumbs): void {
+            // A sync job runs inside the request or command that dispatched it: its crumbs go on.
+            if ($event->connectionName !== 'sync') {
+                $crumbs()->reset();
+            }
+
+            $crumbs()->add('job', 'Processing '.$event->job->resolveName(), array_filter(['queue' => $event->job->getQueue(), 'attempt' => $event->job->attempts()]));
+        });
+        $events->listen(CommandStarting::class, function (CommandStarting $event) use ($crumbs): void {
+            $crumbs()->reset();
+            $crumbs()->add('command', 'artisan '.($event->command ?? ''));
+        });
 
         $events->listen(RouteMatched::class, function (RouteMatched $event) use ($crumbs): void {
             $crumbs()->reset();
@@ -163,7 +175,10 @@ class ErrorsServiceProvider extends ServiceProvider
                     return;
                 }
 
-                $crumbs()->add('query', $event->sql, ['ms' => round((float) $event->time, 1), 'connection' => $event->connectionName]);
+                $crumbs()->add('query', $event->sql, array_filter([
+                    'ms' => round((float) $event->time, 1),
+                    'connection' => $event->connectionName === config('database.default') ? null : $event->connectionName,
+                ], fn ($value): bool => $value !== null));
             });
         }
 
