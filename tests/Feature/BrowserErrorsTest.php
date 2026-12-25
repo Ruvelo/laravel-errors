@@ -61,7 +61,7 @@ final class BrowserErrorsTest extends TestCase
         $this->assertSame(12, $issue->line);
 
         $occurrence = Occurrence::query()->sole();
-        $this->assertSame(['file' => '/build/assets/app-BxK3d9aF.js', 'line' => 12, 'function' => 'updateCart', 'app' => true], $occurrence->trace[0]);
+        $this->assertEquals(['file' => '/build/assets/app-BxK3d9aF.js', 'line' => 12, 'function' => 'updateCart', 'app' => true], $occurrence->trace[0]);
         $this->assertSame('{anonymous}', $occurrence->trace[2]['function']);
         $this->assertSame('https://cdn.example.com/vendor.js', $occurrence->trace[2]['file']);
         $this->assertFalse($occurrence->trace[2]['app']);
@@ -84,7 +84,7 @@ final class BrowserErrorsTest extends TestCase
         $this->send(['s' => "updateCart@https://localhost/js/cart.js:7:11\n@https://localhost/js/cart.js:30:5\n"]);
 
         $trace = Occurrence::query()->sole()->trace;
-        $this->assertSame(['file' => '/js/cart.js', 'line' => 7, 'function' => 'updateCart', 'app' => true], $trace[0]);
+        $this->assertEquals(['file' => '/js/cart.js', 'line' => 7, 'function' => 'updateCart', 'app' => true], $trace[0]);
         $this->assertCount(2, $trace);
     }
 

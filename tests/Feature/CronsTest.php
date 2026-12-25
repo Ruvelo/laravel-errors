@@ -96,7 +96,10 @@ final class CronsTest extends TestCase
         Notification::assertSentOnDemand(MonitorNotification::class, fn (MonitorNotification $n): bool => $n->kind === 'failed' && $n->what === 'failed 2 times in a row');
         Notification::assertSentOnDemandTimes(MonitorNotification::class, 1);
 
+        // A new process, as each schedule:run is: Laravel 12 keeps a callback's last exception.
         $this->fail = false;
+        $this->app->forgetInstance(Schedule::class);
+        $this->app->make(Schedule::class)->call(fn () => null)->everyMinute()->name('sync-stock');
         Carbon::setTestNow('2026-12-25 10:03:30');
         $this->artisan('schedule:run');
 
