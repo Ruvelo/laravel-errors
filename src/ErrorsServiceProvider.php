@@ -19,6 +19,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Client\Events\ConnectionFailed;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Log\Events\MessageLogged;
@@ -41,9 +42,11 @@ use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Capture\StackTrace;
 use Ruvelo\Errors\Crons\Monitors;
 use Ruvelo\Errors\Exceptions\LoggedError;
+use Ruvelo\Errors\Feedback\Form;
 use Ruvelo\Errors\Http\Controllers\ApiController;
 use Ruvelo\Errors\Http\Controllers\BrowserController;
 use Ruvelo\Errors\Http\Controllers\CronsController;
+use Ruvelo\Errors\Http\Controllers\FeedbackController;
 use Ruvelo\Errors\Http\Controllers\IssuesController;
 use Ruvelo\Errors\Http\Middleware\ApiToken;
 use Ruvelo\Errors\Http\Middleware\Authorize;
@@ -90,6 +93,7 @@ class ErrorsServiceProvider extends ServiceProvider
 
         $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade): void {
             $blade->directive('errorsBrowser', fn (): string => '<?php echo \\Ruvelo\\Errors\\Browser\\Script::render(); ?>');
+            $blade->directive('errorsFeedback', fn (): string => '<?php echo \\Ruvelo\\Errors\\Feedback\\Form::render(); ?>');
         });
 
         $this->listen();
@@ -145,6 +149,12 @@ class ErrorsServiceProvider extends ServiceProvider
         $this->on($events, [ScheduledTaskFinished::class, ScheduledTaskSkipped::class], fn () => $recorder()->task(null));
 
         $this->crons($events);
+
+        $this->on($events, RequestHandled::class, function (RequestHandled $event): void {
+            if (config('errors.feedback.enabled', false)) {
+                Form::inject($event->response);
+            }
+        });
 
         // Laravel reports a failed job's or task's exception after saying it
         // failed: the next error is still theirs, and then they're over.
@@ -346,6 +356,13 @@ class ErrorsServiceProvider extends ServiceProvider
                 ->withoutMiddleware(['Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken', 'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken', 'App\\Http\\Middleware\\VerifyCsrfToken'])
                 ->post(trim((string) config('errors.browser.path', 'errors/browser'), '/'), [BrowserController::class, 'store'])
                 ->name('errors.browser');
+        }
+
+        if (config('errors.feedback.enabled')) {
+            Route::middleware(array_values((array) config('errors.feedback.middleware', ['web'])))
+                ->withoutMiddleware(['Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken', 'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken', 'App\\Http\\Middleware\\VerifyCsrfToken'])
+                ->post(trim((string) config('errors.feedback.path', 'errors/feedback'), '/'), [FeedbackController::class, 'store'])
+                ->name('errors.feedback');
         }
 
         if (config('errors.api.enabled')) {

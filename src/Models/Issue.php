@@ -7,6 +7,7 @@ namespace Ruvelo\Errors\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Ruvelo\Errors\Schema;
 
 /**
  * One error: every occurrence with the same fingerprint.
@@ -132,6 +133,26 @@ class Issue extends Model
     }
 
     /** The class without its namespace: QueryException. */
+    /** The error a fingerprint is grouped under, including one merged into another. */
+    public static function forFingerprint(string $fingerprint): ?self
+    {
+        $issue = self::query()->where('fingerprint', $fingerprint)->first();
+
+        if ($issue !== null || ! Schema::has('error_aliases')) {
+            return $issue;
+        }
+
+        $id = self::query()->getConnection()->table('error_aliases')->where('fingerprint', $fingerprint)->value('issue_id');
+
+        return $id === null ? null : self::query()->whereKey($id)->first();
+    }
+
+    /** @return HasMany<Feedback, $this> */
+    public function feedback(): HasMany
+    {
+        return $this->hasMany(Feedback::class, 'issue_id')->orderByDesc('id');
+    }
+
     /** Sent by a page's script (errors.browser), not thrown by PHP. */
     public function isBrowser(): bool
     {

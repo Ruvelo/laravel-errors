@@ -155,6 +155,18 @@ return [
     ],
 
     /*
+    | Feedback: a short form on the 500 page ("what were you doing?") whose
+    | answers show on the error they're about, and go to the same channels,
+    | once an hour per error. Off by default. inject adds it to the error
+    | page before </body>; with your own page, put @errorsFeedback in it.
+    */
+    'feedback' => [
+        'enabled' => (bool) env('ERRORS_FEEDBACK', false),
+        'path' => 'errors/feedback',
+        'inject' => true,
+    ],
+
+    /*
     | Cron monitors: every scheduled task's runs, at /errors/crons. Off by
     | default. A task that's missed (due, and not started grace_minutes
     | later), fails `failures` times in a row, or runs past stuck_minutes

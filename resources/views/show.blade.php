@@ -196,6 +196,20 @@
         @endif
     @endif
 
+    @if ($feedback->isNotEmpty())
+        <h2 id="feedback">Feedback <span class="muted">· {{ $feedback->count() >= 50 ? 'the last 50' : $feedback->count() }} from people who saw it</span></h2>
+        <ol class="activity feedback">
+            @foreach ($feedback as $entry)
+                <li class="comment">
+                    <span class="who">{{ $entry->name ?: 'Someone' }}</span>@if ($entry->email) <a class="muted" href="mailto:{{ $entry->email }}">{{ $entry->email }}</a>@endif
+                    <time class="muted" datetime="{{ $entry->created_at?->toIso8601String() }}" title="{{ $entry->created_at?->toDayDateTimeString() }}">{{ $entry->created_at?->diffForHumans() }}</time>
+                    @if ($entry->url)<span class="muted mono">{{ $entry->url }}</span>@endif
+                    <div class="body">{{ $entry->comments }}</div>
+                </li>
+            @endforeach
+        </ol>
+    @endif
+
     @if ($workflow)
         <h2 id="activity">Activity</h2>
         <ol class="activity">

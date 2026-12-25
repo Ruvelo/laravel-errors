@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use PDOException;
@@ -78,6 +79,13 @@ final class Recorder
     private bool $sourceEnding = false;
 
     private bool $atShutdown = false;
+
+    /**
+     * The error the current web request reported last, for its feedback form.
+     *
+     * @var array{0: int, 1: string, 2: string}|null Request id, fingerprint, path
+     */
+    private ?array $last = null;
 
     /** @var list<string> The artisan commands running, innermost last */
     private array $commands = [];
@@ -147,6 +155,9 @@ final class Recorder
                 $this->pending[$report->fingerprint] = $report;
             }
 
+            $http = $this->httpRequest();
+            $this->last = $http === null ? null : [spl_object_id($http), $report->fingerprint, '/'.ltrim($http->path(), '/')];
+
             $this->defers() ? $this->deferFlush() : $this->flushNow();
         } catch (Throwable $failure) {
             // Losing one error is better than adding one: say so, and go on.
@@ -160,6 +171,26 @@ final class Recorder
             }
         } finally {
             $this->recording = false;
+        }
+    }
+
+    /**
+     * For the error page's feedback form (errors.feedback): who saw the
+     * error this request reported, sealed so only that error can be
+     * written about, for a day.
+     */
+    public function lastEventToken(): ?string
+    {
+        $http = $this->httpRequest();
+
+        if ($this->last === null || $http === null || $this->last[0] !== spl_object_id($http) || ! config('errors.feedback.enabled', false)) {
+            return null;
+        }
+
+        try {
+            return Crypt::encryptString((string) json_encode(['f' => $this->last[1], 'p' => $this->last[2], 'e' => Carbon::now()->addDay()->getTimestamp(), 'n' => bin2hex(random_bytes(8))]));
+        } catch (Throwable) {
+            return null;
         }
     }
 
@@ -421,6 +452,7 @@ final class Recorder
 
         $app->terminating(function (): void {
             $this->deferredFor = null;
+            $this->last = null;
             $this->flush();
         });
 

@@ -47,6 +47,16 @@ class Errors
         $this->recorder->capture($e);
     }
 
+    /**
+     * For your own error page's feedback form (errors.feedback): the error
+     * this request just reported, sealed. Null when feedback is off or
+     * nothing was reported. @errorsFeedback writes the whole form.
+     */
+    public function lastEventToken(): ?string
+    {
+        return $this->recorder->lastEventToken();
+    }
+
     /** Writes errors waiting for the end of the request now. */
     public function flush(): void
     {

@@ -158,6 +158,7 @@ final class IssuesController extends Controller
             'issue' => $issue,
             'breakdown' => $this->hasTags() ? $issue->breakdown() : [],
             'workflow' => Schema::has('error_issues', 'assigned_to'),
+            'feedback' => Schema::has('error_feedback') ? $issue->feedback()->limit(50)->get() : collect(),
             'activity' => Schema::has('error_activity') ? $issue->activity()->orderByDesc('id')->limit(100)->get()->reverse()->values() : collect(),
             'me' => $request->user() === null ? null : Workflow::who($request->user())[0],
             'release' => app(Recorder::class)->release(),
