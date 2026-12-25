@@ -148,6 +148,13 @@
         .trend { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 8px; }
         .trend i { flex: 1; background: var(--errors-accent); border-radius: 2px; min-height: 2px; }
         .trend i.zero { background: var(--errors-line); }
+        .runs { display: flex; gap: 3px; align-items: center; }
+        .runs i { display: inline-block; width: 7px; height: 16px; border-radius: 2px; background: var(--errors-ok); opacity: .8; }
+        .runs i.failed, .runs i.missed, .runs i.stuck { background: var(--errors-bad); opacity: 1; }
+        .runs i.skipped { background: var(--errors-line); }
+        .row.cron { grid-template-columns: minmax(0, 1fr) 230px 110px 130px; }
+        .badge.ok { background: var(--errors-ok-soft); color: var(--errors-ok); }
+        .badge.bad { background: var(--errors-bad-soft); color: var(--errors-bad); }
         nav.pages { display: flex; justify-content: space-between; margin-top: 14px; }
         @media (max-width: 760px) {
             .row { grid-template-columns: minmax(0, 1fr) 64px; }
@@ -160,7 +167,7 @@
 <div class="wrap">
     <header class="top">
         <a class="brand" href="{{ route('errors.index') }}">Errors <span>· {{ config('app.name') }}</span></a>
-        <span class="muted">{{ app()->environment() }}</span>
+        <span class="muted">@if (config('errors.crons.enabled') && Route::has('errors.crons'))<a href="{{ route('errors.crons') }}">Crons</a> · @endif{{ app()->environment() }}</span>
     </header>
     @if (session('ruvelo-errors.status'))
         <p class="notice" role="status">{{ session('ruvelo-errors.status') }}</p>

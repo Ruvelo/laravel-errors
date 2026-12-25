@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Cache\Events\CacheMissed;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
@@ -37,8 +38,10 @@ use Ruvelo\Errors\Capture\Breadcrumbs;
 use Ruvelo\Errors\Capture\Fingerprint;
 use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Capture\StackTrace;
+use Ruvelo\Errors\Crons\Monitors;
 use Ruvelo\Errors\Exceptions\LoggedError;
 use Ruvelo\Errors\Http\Controllers\ApiController;
+use Ruvelo\Errors\Http\Controllers\CronsController;
 use Ruvelo\Errors\Http\Controllers\IssuesController;
 use Ruvelo\Errors\Http\Middleware\ApiToken;
 use Ruvelo\Errors\Http\Middleware\Authorize;
@@ -67,6 +70,7 @@ class ErrorsServiceProvider extends ServiceProvider
         $this->app->singleton(Breadcrumbs::class);
         $this->app->singleton(Recorder::class);
         $this->app->singleton(Errors::class);
+        $this->app->singleton(Monitors::class);
     }
 
     public function boot(): void
@@ -134,6 +138,8 @@ class ErrorsServiceProvider extends ServiceProvider
         $this->on($events, ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $recorder()->task($event->task->getSummaryForDisplay()));
         $this->on($events, [ScheduledTaskFinished::class, ScheduledTaskSkipped::class], fn () => $recorder()->task(null));
 
+        $this->crons($events);
+
         // Laravel reports a failed job's or task's exception after saying it
         // failed: the next error is still theirs, and then they're over.
         $this->on($events, [JobExceptionOccurred::class, JobFailed::class, ScheduledTaskFailed::class], fn () => $recorder()->sourceFailed());
@@ -146,6 +152,26 @@ class ErrorsServiceProvider extends ServiceProvider
         $this->on($events, [TransactionCommitted::class, TransactionRolledBack::class], function (): void {
             if ($this->app->resolved(Recorder::class)) {
                 $this->app->make(Recorder::class)->transactionEnded();
+            }
+        });
+    }
+
+    /** Cron monitors (errors.crons): every scheduled task's runs. */
+    private function crons(Dispatcher $events): void
+    {
+        // Read as each event comes: the scheduler's events are few.
+        $monitors = function (): ?Monitors {
+            return Monitors::enabled() ? $this->app->make(Monitors::class) : null;
+        };
+
+        $this->on($events, ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $monitors()?->starting($event->task));
+        $this->on($events, ScheduledTaskFinished::class, fn (ScheduledTaskFinished $event) => $monitors()?->finished($event->task, (float) $event->runtime));
+        $this->on($events, ScheduledBackgroundTaskFinished::class, fn (ScheduledBackgroundTaskFinished $event) => $monitors()?->finished($event->task, 0.0));
+        $this->on($events, ScheduledTaskFailed::class, fn (ScheduledTaskFailed $event) => $monitors()?->failed($event->task));
+        $this->on($events, ScheduledTaskSkipped::class, fn (ScheduledTaskSkipped $event) => $monitors()?->skipped($event->task));
+        $this->on($events, CommandStarting::class, function (CommandStarting $event) use ($monitors): void {
+            if ($event->command === 'schedule:run') {
+                $monitors()?->check($this->app->make(Schedule::class));
             }
         });
     }
@@ -188,7 +214,7 @@ class ErrorsServiceProvider extends ServiceProvider
         if ($on('queries')) {
             $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs): void {
                 // The package's own reads and writes aren't what happened before.
-                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags|activity|aliases)\b/', $event->sql) === 1) {
+                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags|activity|aliases|monitors|feedback)\b/', $event->sql) === 1) {
                     return;
                 }
 
@@ -298,6 +324,7 @@ class ErrorsServiceProvider extends ServiceProvider
                 ->name('errors.')
                 ->group(function (): void {
                     Route::get('/', [IssuesController::class, 'index'])->name('index');
+                    Route::get('/crons', [CronsController::class, 'index'])->name('crons');
                     Route::get('/{issue}', [IssuesController::class, 'show'])->whereNumber('issue')->name('show');
                     Route::post('/{issue}/status', [IssuesController::class, 'status'])->whereNumber('issue')->name('status');
                     Route::post('/{issue}/assign', [IssuesController::class, 'assign'])->whereNumber('issue')->name('assign');

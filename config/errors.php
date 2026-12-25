@@ -140,6 +140,19 @@ return [
     ],
 
     /*
+    | Cron monitors: every scheduled task's runs, at /errors/crons. Off by
+    | default. A task that's missed (due, and not started grace_minutes
+    | later), fails `failures` times in a row, or runs past stuck_minutes
+    | alerts through the same channels, and again once it's fine.
+    */
+    'crons' => [
+        'enabled' => (bool) env('ERRORS_CRONS', false),
+        'grace_minutes' => 5,
+        'stuck_minutes' => 60,
+        'failures' => 2,
+    ],
+
+    /*
     | Links from an error's page. editor opens a frame in your editor
     | (phpstorm, vscode, cursor, zed, sublime… or a URL with {path} and
     | {line}; null uses app.editor), from editor_path: your checkout, when
