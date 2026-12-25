@@ -186,9 +186,7 @@ class ErrorsServiceProvider extends ServiceProvider
         });
 
         if ($on('queries')) {
-            $default = config('database.default');
-
-            $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs, $default): void {
+            $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs): void {
                 // The package's own reads and writes aren't what happened before.
                 if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags|activity|aliases)\b/', $event->sql) === 1) {
                     return;
@@ -196,7 +194,7 @@ class ErrorsServiceProvider extends ServiceProvider
 
                 $data = ['ms' => round((float) $event->time, 1)];
 
-                if ($event->connectionName !== $default) {
+                if ($event->connectionName !== config('database.default')) {
                     $data['connection'] = $event->connectionName;
                 }
 

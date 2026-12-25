@@ -129,9 +129,23 @@ final class DoctorCommand extends Command
     private function notifications(): void
     {
         $mail = array_filter((array) config('errors.notifications.mail', []));
+        $hooks = array_keys(array_filter([
+            'Slack' => config('errors.notifications.slack'),
+            'Discord' => config('errors.notifications.discord'),
+            'a webhook' => config('errors.notifications.webhook'),
+        ], fn ($url): bool => is_string($url) && preg_match('~^https?://\S+$~', trim($url)) === 1));
+
+        if ($hooks !== []) {
+            $this->passed('Alerts to', implode(', ', $hooks).(config('errors.notifications.webhook') && ! config('errors.notifications.webhook_secret') ? ' (the webhook is unsigned: set ERRORS_WEBHOOK_SECRET)' : ''));
+        }
+
+        $rules = count((array) config('errors.alerts', []));
+        $this->passed('Alert rules', $rules === 0 ? 'none: new and back-again errors only' : $rules.' '.($rules === 1 ? 'rule' : 'rules'));
 
         if ($mail === []) {
-            $this->toCheck('Notifications', 'nobody is told: set ERRORS_NOTIFY_MAIL, or use Errors::notifyUsing()');
+            $hooks === []
+                ? $this->toCheck('Notifications', 'nobody is told: set ERRORS_NOTIFY_MAIL, a Slack, Discord or webhook URL, or use Errors::notifyUsing()')
+                : $this->passed('Notifications', 'no mail: only '.implode(', ', $hooks));
 
             return;
         }

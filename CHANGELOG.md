@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+Run `php artisan migrate`: one migration (five columns on errors, an `error_activity` and an `error_aliases` table). Until it has run, everything works as in 1.2.
+
+### Added
+
+- **Resolve in next release**: occurrences on the release running now are counted but don't reopen the error; one on a later release does. `Errors::resolveInNextRelease()`, `errors:resolve --next`.
+- **Snooze** for an hour, a day, a week, or until 10, 100 or 1,000 more occurrences; a Snoozed tab; a notification when it wakes. `Errors::snooze()`.
+- **Assign** to yourself, *assigned to me* on the list. `Errors::assign()`.
+- **Comments and activity**: what was said and done about an error, by whom. `Errors::comment()`.
+- **Merge** errors, from an error's page, by ticking them in the list, or `errors:merge`: occurrences, counts, tags and activity move, and errors like the merged ones are counted in the one kept.
+- **Bulk actions** on the list: resolve, ignore or merge the errors ticked.
+- **Slack, Discord and webhooks**: `ERRORS_SLACK_WEBHOOK`, `ERRORS_DISCORD_WEBHOOK`, `ERRORS_WEBHOOK_URL` with `ERRORS_WEBHOOK_SECRET` (HMAC-signed JSON). Messages can't format the post or mention anyone.
+- **Alert rules**, opt-in (`errors.alerts`): occurrences per hour or day, spikes against the last 7 days, people hit, per environment. Once per error per window.
+- **Weekly summary**, opt-in (`ERRORS_WEEKLY_SUMMARY`): Monday at 8:00; `errors:summary` any time.
+- The feed has `snoozed` and `assigned`; `errors:show` shows them.
+
+### Changed
+
+- `Errors::resolve()`, `ignore()`, `reopen()` and `status()` take who did it (`by:`), for the activity.
+
 ## [1.2.1] - 2026-12-24
 
 ### Fixed
@@ -97,7 +118,8 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.0.0...v1.1.0

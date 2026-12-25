@@ -143,6 +143,10 @@ $agents = [
 ];
 mt_srand(2026);
 
+// Halyard's team, as the pages and the activity show them.
+$maya = new GenericUser(['id' => 12, 'name' => 'Maya Chen']);
+$sam = new GenericUser(['id' => 31, 'name' => 'Sam Okafor']);
+
 $visit = function (string $method, string $uri, ?int $user = null, array $body = []) use ($http, $tenants, $agents): void {
     Context::flush();
     Context::add('tenant', $tenants[mt_rand(0, count($tenants) - 1)]);
@@ -208,7 +212,7 @@ foreach ($days as $n => $day) {
     }
     if ($day === '2026-12-13') {
         $at($day, 10, 12);
-        Errors::resolve(Issue::query()->where('exception', 'Illuminate\Http\Client\ConnectionException')->firstOrFail());
+        Errors::resolve(Issue::query()->where('exception', 'Illuminate\Http\Client\ConnectionException')->firstOrFail(), $sam);
     }
 
     // A webhook Halyard doesn't handle: ignored on the 10th, still counted.
@@ -218,7 +222,9 @@ foreach ($days as $n => $day) {
     }
     if ($day === '2026-12-10') {
         $at($day, 11, 3);
-        Errors::ignore(Issue::query()->where('message', 'like', 'Unhandled Stripe webhook%')->firstOrFail());
+        $webhook = Issue::query()->where('message', 'like', 'Unhandled Stripe webhook%')->firstOrFail();
+        Errors::comment($webhook, "We don't use dunning through Stripe: nothing to do with this event.", $sam);
+        Errors::ignore($webhook, $sam);
     }
 
     // Receipts with a string amount, until the fix on the 15th.
@@ -230,7 +236,7 @@ foreach ($days as $n => $day) {
     }
     if ($day === '2026-12-16') {
         $at($day, 9, 30);
-        Errors::resolve(Issue::query()->where('exception', TypeError::class)->firstOrFail());
+        Errors::resolve(Issue::query()->where('exception', TypeError::class)->firstOrFail(), $maya);
     }
 
     // Dunning emails failing since the mail provider moved, on the 18th.
@@ -245,6 +251,24 @@ foreach ($days as $n => $day) {
         }
     }
 
+    // The team on the deadlocks and the VAT line.
+    if ($day === '2026-12-17') {
+        $at($day, 9, 50);
+        $deadlock = Issue::query()->where('exception', 'Illuminate\Database\QueryException')->firstOrFail();
+        Errors::assign($deadlock, $maya);
+        $at($day, 10, 25);
+        Errors::comment($deadlock, "Two workers render the same invoice PDF at once and lock the same row.\nMoving the render to a unique queued job, keyed by invoice.", $maya);
+        $at($day, 11, 40);
+        Errors::comment($deadlock, 'Getting worse every day, so this is first for the sprint.', $sam);
+    }
+    if ($day === '2026-12-18') {
+        $at($day, 14, 5);
+        $vat = Issue::query()->where('exception', ErrorException::class)->firstOrFail();
+        Errors::assign($vat, $sam);
+        Errors::comment($vat, '7b13e08 stopped passing the VAT rate to the invoice view. Fixed in #412, out with the next release.', $sam);
+        Errors::resolveInNextRelease($vat, $sam);
+    }
+
     // The margins report, opened now and then by the finance team.
     if ($n % 3 === 1) {
         $at($day, $today ? 8 : 16, mt_rand(0, 59));
@@ -253,6 +277,12 @@ foreach ($days as $n => $day) {
 }
 
 Errors::flush();
+Carbon::setTestNow(Carbon::parse(NOW));
+
+// Finance knows about the empty-revenue month: quiet for a week.
+$at('2026-12-21', 8, 30);
+Errors::snooze(Issue::query()->where('exception', DivisionByZeroError::class)->firstOrFail(), Carbon::parse(NOW)->addDays(7), by: $maya);
+Errors::comment(Issue::query()->where('exception', DivisionByZeroError::class)->firstOrFail(), 'A plan with no revenue yet. Finance knows; the report gets a guard next week.', $maya);
 Carbon::setTestNow(Carbon::parse(NOW));
 
 // --- Render -------------------------------------------------------------------
@@ -361,13 +391,14 @@ $bannerHtml = '<div class="demo-banner">'
 $demoCss = '<style>'
     .'.demo-banner{background:#3d4eff;color:#fff;font:500 .875rem/1.45 system-ui,sans-serif;padding:.55rem 16px;text-align:center}'
     .'.demo-banner a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px}'
-    .'.actions form button[disabled]{cursor:not-allowed;opacity:.6}'
+    .'form[method=post] [disabled]{cursor:not-allowed;opacity:.6}'
     .'</style>';
 
 // Status buttons and search work in an app; here they're read-only and the search filters the list in place.
 $demoScript = <<<'HTML'
 <script>
-document.querySelectorAll('.actions form button').forEach(b => { b.disabled = true; b.title = 'Read-only demo'; });
+document.querySelectorAll('form[method=post] button, form[method=post] textarea, form[method=post] input:not([type=hidden]), form[method=post] select').forEach(b => { b.disabled = true; b.title = 'Read-only demo'; });
+document.querySelectorAll('.item > input').forEach(b => { b.disabled = false; b.removeAttribute('title'); });
 const slug = v => v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 document.querySelectorAll('form.filters select').forEach(select => {
     select.removeAttribute('onchange');
