@@ -33,6 +33,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Compilers\BladeCompiler;
 use Ruvelo\Errors\Alerts\Rules;
 use Ruvelo\Errors\Capture\Breadcrumbs;
 use Ruvelo\Errors\Capture\Fingerprint;
@@ -41,6 +42,7 @@ use Ruvelo\Errors\Capture\StackTrace;
 use Ruvelo\Errors\Crons\Monitors;
 use Ruvelo\Errors\Exceptions\LoggedError;
 use Ruvelo\Errors\Http\Controllers\ApiController;
+use Ruvelo\Errors\Http\Controllers\BrowserController;
 use Ruvelo\Errors\Http\Controllers\CronsController;
 use Ruvelo\Errors\Http\Controllers\IssuesController;
 use Ruvelo\Errors\Http\Middleware\ApiToken;
@@ -84,6 +86,10 @@ class ErrorsServiceProvider extends ServiceProvider
                     $this->app->make(Recorder::class)->capture($e);
                 });
             }
+        });
+
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade): void {
+            $blade->directive('errorsBrowser', fn (): string => '<?php echo \\Ruvelo\\Errors\\Browser\\Script::render(); ?>');
         });
 
         $this->listen();
@@ -333,6 +339,13 @@ class ErrorsServiceProvider extends ServiceProvider
                     Route::post('/{issue}/merge', [IssuesController::class, 'merge'])->whereNumber('issue')->name('merge');
                     Route::post('/bulk', [IssuesController::class, 'bulk'])->name('bulk');
                 });
+        }
+
+        if (config('errors.browser.enabled')) {
+            Route::middleware(array_values((array) config('errors.browser.middleware', ['web'])))
+                ->withoutMiddleware(['Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken', 'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken', 'App\\Http\\Middleware\\VerifyCsrfToken'])
+                ->post(trim((string) config('errors.browser.path', 'errors/browser'), '/'), [BrowserController::class, 'store'])
+                ->name('errors.browser');
         }
 
         if (config('errors.api.enabled')) {

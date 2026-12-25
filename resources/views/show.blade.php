@@ -5,7 +5,7 @@
 @section('content')
     <p class="muted"><a href="{{ route('errors.index') }}">← All errors</a></p>
 
-    <h1>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
+    <h1>{{ $issue->shortException() }}@if ($issue->isBrowser())<span class="badge browser">Browser</span>@endif @if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
     <p class="muted mono">{{ $issue->exception }}@if ($issue->location() !== '') · {{ $issue->location() }}@endif</p>
     <div class="message-box">{{ $issue->message }}</div>
     @if ($workflow && ($issue->assigned_name || $issue->isSnoozed() || ($issue->status === 'resolved' && $issue->resolved_release)))

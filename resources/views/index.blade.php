@@ -57,7 +57,7 @@
                 @if ($workflow)<input type="checkbox" name="ids[]" value="{{ $issue->id }}" form="errors-bulk" aria-label="Select {{ $issue->shortException() }} #{{ $issue->id }}">@endif
                 <a class="row" href="{{ route('errors.show', $issue) }}">
                     <span class="what">
-                        <strong>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif @if ($issue->assigned_name)<span class="assignee" title="Assigned to {{ $issue->assigned_name }}">{{ $issue->assigned_name }}</span>@endif</strong>
+                        <strong>{{ $issue->shortException() }}@if ($issue->isBrowser())<span class="badge browser">Browser</span>@endif @if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif @if ($issue->assigned_name)<span class="assignee" title="Assigned to {{ $issue->assigned_name }}">{{ $issue->assigned_name }}</span>@endif</strong>
                         <span class="message">{{ $issue->message }}</span>
                         <span class="where">{{ $issue->location() }}</span>
                     </span>

@@ -132,6 +132,12 @@ class Issue extends Model
     }
 
     /** The class without its namespace: QueryException. */
+    /** Sent by a page's script (errors.browser), not thrown by PHP. */
+    public function isBrowser(): bool
+    {
+        return str_starts_with($this->exception, 'Browser\\');
+    }
+
     public function shortException(): string
     {
         return class_basename($this->exception);

@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use PDOException;
+use Ruvelo\Errors\Browser\Stack;
 use Ruvelo\Errors\Writer;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -154,6 +155,98 @@ final class Recorder
                     'error' => $e::class,
                     'reason' => $failure::class.': '.mb_strimwidth($failure->getMessage(), 0, 300, '…'),
                 ]);
+            } catch (Throwable) {
+                // Nowhere left to say it.
+            }
+        } finally {
+            $this->recording = false;
+        }
+    }
+
+    /**
+     * An error a page's script sent (errors.browser): read like one of the
+     * app's, with the page it happened on as its URL.
+     *
+     * @param  array{name: string, message: string, stack: string, page: string, file: ?string, line: ?int}  $error
+     */
+    public function browser(array $error, Request $request): void
+    {
+        if ($this->recording || ! $this->enabled()) {
+            return;
+        }
+
+        $this->recording = true;
+
+        try {
+            $redactor = $this->redactor();
+            $frames = Stack::frames($error['stack'], $request->getHost(), $error['file'], $error['line']);
+            $frame = StackTrace::appFrame($frames);
+            $name = preg_match('/^[A-Za-z_$][\w$]{0,63}$/', $error['name']) === 1 ? $error['name'] : 'Error';
+            $message = mb_strimwidth($redactor->message(Text::clean($error['message'], 4000)), 0, 2000, '…');
+            $page = parse_url($error['page']);
+            $path = is_array($page) && isset($page['host']) && strcasecmp($page['host'], $request->getHost()) === 0 ? '/'.ltrim($page['path'] ?? '', '/') : null;
+            $url = $path === null ? null : $request->getSchemeAndHttpHost().$path.(isset($page['query']) ? '?'.$page['query'] : '');
+            $userId = $this->userId();
+            $release = $this->release();
+            $environment = mb_substr((string) $this->app()->environment(), 0, 64);
+            $exception = 'Browser\\'.$name;
+
+            $headers = [];
+
+            foreach ((array) config('errors.request.headers', []) as $header) {
+                if (is_string($header) && ($value = $request->headers->get($header)) !== null) {
+                    $headers[strtolower($header)] = $redactor->isSecret($header) ? Redactor::MASK : Text::clean($value, 500);
+                }
+            }
+
+            $tags = array_filter([
+                'release' => $release,
+                'environment' => $environment !== '' ? $environment : null,
+                'url' => $path === null ? null : 'GET '.$path,
+                'user' => $userId,
+                ...$this->extra(fn () => UserAgent::describe($request->userAgent()), []),
+            ], fn ($value): bool => $value !== null && $value !== '');
+
+            $report = new Report(
+                fingerprint: hash('sha256', 'browser|'.$name.'|'.($frame === null ? '' : Stack::stableFile($frame['file'])).'|'.Fingerprint::normalise($message)),
+                exception: $exception,
+                message: $message,
+                file: $frame['file'] ?? ($frames[0]['file'] ?? null),
+                line: $frame['line'] ?? ($frames[0]['line'] ?? null),
+                occurrence: [
+                    'exception' => $exception,
+                    'message' => $message,
+                    'trace' => $frames,
+                    'request' => array_filter([
+                        'method' => 'GET',
+                        'url' => $url === null ? null : Text::clean($redactor->url($url), 2000),
+                        'headers' => $headers === [] ? null : $headers,
+                        'ip' => config('errors.request.ip') ? $request->ip() : null,
+                    ], fn ($value): bool => $value !== null),
+                    'context' => null,
+                    'previous' => null,
+                    'breadcrumbs' => null,
+                    'user_id' => $userId,
+                    'source' => 'browser'.($path === null ? '' : ' GET '.Text::clean($path, 480)),
+                    'release' => $release,
+                    'environment' => $environment,
+                    'php' => PHP_VERSION,
+                    'laravel' => $this->app()->version(),
+                ],
+                at: Carbon::now(),
+                tags: array_map(fn ($value): string => Text::clean((string) $value, 200), $tags),
+            );
+
+            if (isset($this->pending[$report->fingerprint])) {
+                $this->pending[$report->fingerprint]->count++;
+            } else {
+                $this->pending[$report->fingerprint] = $report;
+            }
+
+            $this->defers() ? $this->deferFlush() : $this->flushNow();
+        } catch (Throwable $failure) {
+            try {
+                Log::warning('Ruvelo Errors could not record a browser error', ['reason' => $failure::class.': '.mb_strimwidth($failure->getMessage(), 0, 300, '…')]);
             } catch (Throwable) {
                 // Nowhere left to say it.
             }

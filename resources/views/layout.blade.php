@@ -153,6 +153,7 @@
         .runs i.failed, .runs i.missed, .runs i.stuck { background: var(--errors-bad); opacity: 1; }
         .runs i.skipped { background: var(--errors-line); }
         .row.cron { grid-template-columns: minmax(0, 1fr) 230px 110px 130px; }
+        .badge.browser { background: var(--errors-accent-soft); color: var(--errors-accent); }
         .badge.ok { background: var(--errors-ok-soft); color: var(--errors-ok); }
         .badge.bad { background: var(--errors-bad-soft); color: var(--errors-bad); }
         nav.pages { display: flex; justify-content: space-between; margin-top: 14px; }

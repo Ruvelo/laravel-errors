@@ -140,6 +140,21 @@ return [
     ],
 
     /*
+    | Browser errors: @errorsBrowser in a layout's <head> sends each uncaught
+    | JavaScript error and unhandled rejection to the app, listed with its
+    | own. Off by default. Only the site's own pages are heard, per_minute
+    | from one address; sample keeps a share of pages (1.0 is all); ignore
+    | leaves out errors whose message or stack contains one of its strings.
+    */
+    'browser' => [
+        'enabled' => (bool) env('ERRORS_BROWSER', false),
+        'path' => 'errors/browser',
+        'sample' => 1.0,
+        'per_minute' => 10,
+        'ignore' => [],
+    ],
+
+    /*
     | Cron monitors: every scheduled task's runs, at /errors/crons. Off by
     | default. A task that's missed (due, and not started grace_minutes
     | later), fails `failures` times in a row, or runs past stuck_minutes
