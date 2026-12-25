@@ -167,4 +167,13 @@ final class CronsTest extends TestCase
         $this->assertSame(1, $this->ran);
         $this->get('/errors/crons')->assertOk()->assertSee('php artisan migrate');
     }
+
+    public function test_doctor_says_when_the_scheduler_last_ran(): void
+    {
+        $this->artisan('errors:doctor')->expectsOutputToContain('the scheduler hasn’t run since');
+
+        $this->artisan('schedule:run');
+
+        $this->artisan('errors:doctor')->expectsOutputToContain('the scheduler last ran');
+    }
 }
