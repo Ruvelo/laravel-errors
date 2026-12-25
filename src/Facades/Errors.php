@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Ruvelo\Errors\Models\Issue snooze(\Ruvelo\Errors\Models\Issue $issue, ?\Illuminate\Support\Carbon $until = null, ?int $times = null, ?object $by = null)
  * @method static \Ruvelo\Errors\Models\Activity|null comment(\Ruvelo\Errors\Models\Issue $issue, string $body, ?object $by = null)
  * @method static \Ruvelo\Errors\Models\Issue merge(\Ruvelo\Errors\Models\Issue $into, \Ruvelo\Errors\Models\Issue ...$others)
- * @method static list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, users: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, url: string|null}> feed(int $limit = 200, ?string $status = null)
+ * @method static list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, users: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, snoozed: bool, assigned: string|null, url: string|null}> feed(int $limit = 200, ?string $status = null)
  * @method static int countSince(\Illuminate\Support\Carbon $since)
  * @method static list<array{exception: string, message: string, where: string, occurrences: int, last_seen_at: string|null}> recent(\Illuminate\Support\Carbon $since, int $limit = 5)
  * @method static int dropped()

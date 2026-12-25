@@ -302,6 +302,11 @@ class ErrorsServiceProvider extends ServiceProvider
                     Route::get('/', [IssuesController::class, 'index'])->name('index');
                     Route::get('/{issue}', [IssuesController::class, 'show'])->whereNumber('issue')->name('show');
                     Route::post('/{issue}/status', [IssuesController::class, 'status'])->whereNumber('issue')->name('status');
+                    Route::post('/{issue}/assign', [IssuesController::class, 'assign'])->whereNumber('issue')->name('assign');
+                    Route::post('/{issue}/snooze', [IssuesController::class, 'snooze'])->whereNumber('issue')->name('snooze');
+                    Route::post('/{issue}/comment', [IssuesController::class, 'comment'])->whereNumber('issue')->name('comment');
+                    Route::post('/{issue}/merge', [IssuesController::class, 'merge'])->whereNumber('issue')->name('merge');
+                    Route::post('/bulk', [IssuesController::class, 'bulk'])->name('bulk');
                 });
         }
 

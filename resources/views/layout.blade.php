@@ -60,6 +60,29 @@
         .row .what .message { display: block; color: var(--errors-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .row .what .where { display: block; color: var(--errors-text-3); font-family: var(--errors-mono); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .row .count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+        .item { display: flex; align-items: stretch; border-top: 1px solid var(--errors-line); }
+        .item:first-of-type { border-top: 0; }
+        .item > input { margin: 0 0 0 14px; align-self: center; width: 16px; height: 16px; accent-color: var(--errors-accent); }
+        .item > .row { flex: 1; min-width: 0; border-top: 0; }
+        .list:has(.item > input) .row.head { padding-left: 46px; }
+        .assignee { font-size: 12px; font-weight: 500; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--errors-muted); color: var(--errors-text-2); }
+        .bulk { display: none; position: sticky; bottom: 12px; margin-top: 12px; padding: 10px 14px; gap: 8px; align-items: center; background: var(--errors-bg); border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); box-shadow: 0 6px 24px rgba(20, 20, 40, .12); }
+        body:has(.item > input:checked) .bulk { display: flex; }
+        .state { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; }
+        .snooze { display: flex; gap: 0; }
+        .snooze select { border-radius: var(--errors-radius) 0 0 var(--errors-radius); border-right: 0; }
+        .snooze button { border-radius: 0 var(--errors-radius) var(--errors-radius) 0; }
+        .activity { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--errors-line); }
+        .activity li { position: relative; padding: 0 0 16px 4px; font-size: 14px; }
+        .activity li::before { content: ''; position: absolute; left: -25px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--errors-line); border: 2px solid var(--errors-bg); }
+        .activity li.comment::before { background: var(--errors-accent); }
+        .activity .who { font-weight: 600; margin-right: 8px; }
+        .activity .body { margin-top: 6px; padding: 10px 12px; background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); white-space: pre-wrap; overflow-wrap: anywhere; }
+        .activity .what { color: var(--errors-text-2); }
+        .comment-form, .merge-form { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
+        .comment-form textarea { flex: 1; font: inherit; font-size: 14px; padding: 9px 12px; border-radius: var(--errors-radius); border: 1px solid var(--errors-line); background: var(--errors-bg); color: var(--errors-ink); resize: vertical; }
+        .merge-form { align-items: center; font-size: 14px; }
+        .merge-form input { width: 90px; font: inherit; font-size: 14px; padding: 6px 10px; margin-left: 6px; border-radius: var(--errors-radius); border: 1px solid var(--errors-line); background: var(--errors-bg); color: var(--errors-ink); }
         .row .count small { display: block; font-weight: 400; font-size: 12px; color: var(--errors-text-3); }
         .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
         select { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: var(--errors-radius); border: 1px solid var(--errors-line); background: var(--errors-bg); color: var(--errors-ink); }

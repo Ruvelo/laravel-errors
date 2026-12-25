@@ -10,9 +10,11 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Carbon;
+use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Errors;
 use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Schema;
+use Ruvelo\Errors\Workflow;
 
 final class IssuesController extends Controller
 {
@@ -21,10 +23,18 @@ final class IssuesController extends Controller
     /** The list's "seen in the last…" choices, in hours. */
     private const PERIODS = ['24h' => 24, '7d' => 168, '30d' => 720];
 
+    /** Snoozing: for a while, in hours, or for a number of occurrences. */
+    private const SNOOZE_HOURS = ['1h' => 1, '24h' => 24, '7d' => 168];
+
+    private const SNOOZE_TIMES = ['10', '100', '1000'];
+
     public function index(Request $request, Errors $errors): Response
     {
+        $workflow = Schema::has('error_issues', 'assigned_to');
         $status = (string) $request->query('status', Issue::OPEN);
-        $status = in_array($status, [...Issue::STATUSES, 'all'], true) ? $status : Issue::OPEN;
+        $status = in_array($status, [...Issue::STATUSES, 'all', ...($workflow ? ['snoozed'] : [])], true) ? $status : Issue::OPEN;
+        $me = $request->user() === null ? null : Workflow::who($request->user())[0];
+        $mine = $workflow && $me !== null && $request->query('assigned') === 'me';
         $search = trim((string) $request->query('q', ''));
         $tagged = $this->hasTags();
         $sort = match ($request->query('sort')) {
@@ -41,7 +51,13 @@ final class IssuesController extends Controller
         ] + $this->tagFilter($request), fn ($value): bool => $value !== null && $value !== '') : [];
 
         $issues = Issue::query()
-            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($status === 'snoozed', fn ($query) => $this->snoozed($query))
+            // Spelled out: NOT (… > now) is NULL, not true, for errors never snoozed.
+            ->when($status === Issue::OPEN && $workflow, fn ($query) => $query
+                ->where(fn ($query) => $query->whereNull('snoozed_until')->orWhere('snoozed_until', '<=', Carbon::now()))
+                ->where(fn ($query) => $query->whereNull('snooze_left')->orWhere('snooze_left', 0)))
+            ->when(! in_array($status, ['all', 'snoozed'], true), fn ($query) => $query->where('status', $status))
+            ->when($mine, fn ($query) => $query->where('assigned_to', $me))
             ->when($search !== '', fn ($query) => $this->search($query, $search))
             ->when($hours !== null, fn ($query) => $query->where('last_seen_at', '>=', Carbon::now()->subHours((int) $hours)))
             ->tap(function (Builder $query) use ($filters): void {
@@ -57,7 +73,12 @@ final class IssuesController extends Controller
             ->paginate(50)
             ->withQueryString();
 
-        $counts = Issue::query()->toBase()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
+        $counts = Issue::query()->toBase()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status')->map(fn ($count): int => (int) $count)->all();
+
+        if ($workflow) {
+            $counts['snoozed'] = $this->snoozed(Issue::query())->count();
+            $counts[Issue::OPEN] = max(0, ($counts[Issue::OPEN] ?? 0) - $counts['snoozed']);
+        }
 
         return response()->view('ruvelo-errors::index', [
             'issues' => $issues,
@@ -73,7 +94,10 @@ final class IssuesController extends Controller
             'filters' => $filters,
             'options' => $tagged ? ['environment' => $this->values('environment'), 'release' => $this->values('release')] : [],
             'tagged' => $tagged,
-            'counts' => $counts->map(fn ($count): int => (int) $count)->all(),
+            'counts' => $counts,
+            'workflow' => $workflow,
+            'me' => $me,
+            'mine' => $mine,
             'trends' => $this->trends($issues->getCollection()->modelKeys()),
             'dropped' => $errors->dropped(),
         ]);
@@ -133,6 +157,10 @@ final class IssuesController extends Controller
         return response()->view('ruvelo-errors::show', [
             'issue' => $issue,
             'breakdown' => $this->hasTags() ? $issue->breakdown() : [],
+            'workflow' => Schema::has('error_issues', 'assigned_to'),
+            'activity' => Schema::has('error_activity') ? $issue->activity()->orderByDesc('id')->limit(100)->get()->reverse()->values() : collect(),
+            'me' => $request->user() === null ? null : Workflow::who($request->user())[0],
+            'release' => app(Recorder::class)->release(),
             'occurrences' => $occurrences,
             'occurrence' => $selected ?? $occurrences->first(),
             'trend' => $issue->daily(30),
@@ -146,13 +174,109 @@ final class IssuesController extends Controller
 
         abort_unless(is_string($status) && in_array($status, Issue::STATUSES, true), 422);
 
-        $errors->status($issue, $status);
+        $next = $status === Issue::RESOLVED && $request->boolean('next');
+        $next ? $errors->resolveInNextRelease($issue, $request->user()) : $errors->status($issue, $status, $request->user());
 
-        return redirect()->route('errors.show', $issue)->with('ruvelo-errors.status', match ($status) {
-            Issue::RESOLVED => 'Resolved. If it happens again, it reopens.',
-            Issue::IGNORED => 'Ignored. It’s still counted, but never notifies.',
+        return $this->back($issue, match (true) {
+            $next => 'Resolved in the next release: it reopens only if it happens on a later one.',
+            $status === Issue::RESOLVED => 'Resolved. If it happens again, it reopens.',
+            $status === Issue::IGNORED => 'Ignored. It’s still counted, but never notifies.',
             default => 'Reopened.',
         });
+    }
+
+    public function assign(Request $request, string $issue, Errors $errors): RedirectResponse
+    {
+        $issue = $this->issue($issue);
+        $user = $request->user();
+
+        abort_if($user === null && $request->input('to') !== 'nobody', 422);
+
+        $errors->assign($issue, $request->input('to') === 'nobody' ? null : $user, $user);
+
+        return $this->back($issue, $issue->assigned_to === null ? 'Unassigned.' : 'Assigned to you.');
+    }
+
+    public function snooze(Request $request, string $issue, Errors $errors): RedirectResponse
+    {
+        $issue = $this->issue($issue);
+        $for = (string) $request->input('for');
+
+        [$until, $times] = match (true) {
+            isset(self::SNOOZE_HOURS[$for]) => [Carbon::now()->addHours(self::SNOOZE_HOURS[$for]), null],
+            in_array($for, self::SNOOZE_TIMES, true) => [null, (int) $for],
+            default => abort(422),
+        };
+
+        $errors->snooze($issue, $until, $times, $request->user());
+
+        return $this->back($issue, 'Snoozed '.$issue->snoozeText().'. It notifies when it wakes.');
+    }
+
+    public function comment(Request $request, string $issue, Errors $errors): RedirectResponse
+    {
+        $issue = $this->issue($issue);
+        $body = $request->input('body');
+
+        abort_unless(is_string($body) && trim($body) !== '', 422);
+
+        $errors->comment($issue, $body, $request->user());
+
+        return redirect()->to(route('errors.show', $issue).'#activity');
+    }
+
+    public function merge(Request $request, string $issue, Errors $errors): RedirectResponse
+    {
+        $issue = $this->issue($issue);
+        $into = Issue::query()->find((int) $request->input('into'));
+
+        if (! $into instanceof Issue || $into->is($issue)) {
+            return $this->back($issue, 'There’s no other error #'.(int) $request->input('into').' to merge it into.');
+        }
+
+        $errors->merge($into, $issue);
+
+        return $this->back($into, 'Merged #'.$issue->id.' into this one.');
+    }
+
+    /** The list's checkboxes: resolve, ignore or merge the errors ticked. */
+    public function bulk(Request $request, Errors $errors): RedirectResponse
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $request->input('ids', []))));
+        $issues = Issue::query()->whereKey(array_slice($ids, 0, 200))->orderByDesc('occurrences')->get();
+        $action = (string) $request->input('action');
+
+        abort_if($issues->isEmpty() || ! in_array($action, ['resolve', 'ignore', 'merge'], true), 422);
+
+        if ($action === 'merge') {
+            $into = $issues->shift();
+            abort_unless($into instanceof Issue, 422);
+            $errors->merge($into, ...$issues->all());
+
+            return $this->back($into, 'Merged '.$issues->count().' '.($issues->count() === 1 ? 'error' : 'errors').' into this one.');
+        }
+
+        foreach ($issues as $issue) {
+            $errors->status($issue, $action === 'resolve' ? Issue::RESOLVED : Issue::IGNORED, $request->user());
+        }
+
+        return redirect()->back(fallback: route('errors.index'))->with('ruvelo-errors.status', ($action === 'resolve' ? 'Resolved ' : 'Ignored ').$issues->count().' '.($issues->count() === 1 ? 'error' : 'errors').'.');
+    }
+
+    private function back(Issue $issue, string $message): RedirectResponse
+    {
+        return redirect()->route('errors.show', $issue)->with('ruvelo-errors.status', $message);
+    }
+
+    /**
+     * Open, but quiet for now.
+     *
+     * @param  Builder<Issue>  $query
+     * @return Builder<Issue>
+     */
+    private function snoozed(Builder $query): Builder
+    {
+        return $query->where('status', Issue::OPEN)->where(fn ($query) => $query->where('snoozed_until', '>', Carbon::now())->orWhere('snooze_left', '>', 0));
     }
 
     /** By id, so the pages don't depend on the web group's route bindings. */

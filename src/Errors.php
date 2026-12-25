@@ -146,7 +146,7 @@ class Errors
      * fingerprint, exception, message, where, occurrences, first_seen,
      * last_seen, status, regressed and url.
      *
-     * @return list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, users: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, url: string|null}>
+     * @return list<array{fingerprint: string, exception: string, message: string, where: string, occurrences: int, users: int, first_seen: string|null, last_seen: string|null, status: string, regressed: bool, snoozed: bool, assigned: string|null, url: string|null}>
      */
     public function feed(int $limit = 200, ?string $status = null): array
     {
@@ -166,6 +166,8 @@ class Errors
                 'last_seen' => $issue->last_seen_at?->toIso8601String(),
                 'status' => $issue->status,
                 'regressed' => $issue->isRegression(),
+                'snoozed' => $issue->isSnoozed(),
+                'assigned' => $issue->assigned_name,
                 'url' => self::url($issue),
             ])
             ->all());

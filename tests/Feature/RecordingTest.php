@@ -297,7 +297,7 @@ final class RecordingTest extends TestCase
         $feed = Errors::feed();
 
         $this->assertCount(2, $feed);
-        $this->assertSame(['fingerprint', 'exception', 'message', 'where', 'occurrences', 'users', 'first_seen', 'last_seen', 'status', 'regressed', 'url'], array_keys($feed[0]));
+        $this->assertSame(['fingerprint', 'exception', 'message', 'where', 'occurrences', 'users', 'first_seen', 'last_seen', 'status', 'regressed', 'snoozed', 'assigned', 'url'], array_keys($feed[0]));
         $this->assertSame('RuntimeException', $feed[0]['exception']);
         $this->assertSame(1, Errors::countSince(now()->subDay()));
         $this->assertSame(2, Errors::recent(now()->subDay())[0]['occurrences']);

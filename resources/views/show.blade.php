@@ -5,21 +5,44 @@
 @section('content')
     <p class="muted"><a href="{{ route('errors.index') }}">← All errors</a></p>
 
-    <h1>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
+    <h1>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
     <p class="muted mono">{{ $issue->exception }}@if ($issue->location() !== '') · {{ $issue->location() }}@endif</p>
     <div class="message-box">{{ $issue->message }}</div>
+    @if ($workflow && ($issue->assigned_name || $issue->isSnoozed() || ($issue->status === 'resolved' && $issue->resolved_release)))
+        <p class="muted state">
+            @if ($issue->assigned_name)<span>Assigned to <strong>{{ $issue->assigned_name }}</strong></span>@endif
+            @if ($issue->isSnoozed())<span>Snoozed {{ $issue->snoozeText() }}</span>@endif
+            @if ($issue->status === 'resolved' && $issue->resolved_release)<span>Resolved in the release after <span class="mono">{{ $issue->resolved_release }}</span></span>@endif
+        </p>
+    @endif
 
     @php($markdown = \Ruvelo\Errors\Links::markdown($issue, $occurrence))
     @php($newIssue = \Ruvelo\Errors\Links::newIssue($issue, $occurrence))
     <div class="actions">
-        @foreach (['resolved' => 'Resolve', 'ignored' => 'Ignore', 'open' => 'Reopen'] as $value => $label)
-            @continue($issue->status === $value)
+        @foreach (['resolved' => 'Resolve', 'next' => 'Resolve in next release', 'ignored' => 'Ignore', 'open' => 'Reopen'] as $value => $label)
+            @continue($issue->status === $value || ($value === 'next' && ($issue->status === 'resolved' || ! $workflow || $release === null)) || ($value === 'open' && $issue->status === 'open' && ! $issue->isSnoozed()))
             <form method="post" action="{{ route('errors.status', $issue) }}">
                 @csrf
-                <input type="hidden" name="status" value="{{ $value }}">
-                <button type="submit" @class(['primary' => $value === 'resolved'])>{{ $label }}</button>
+                <input type="hidden" name="status" value="{{ $value === 'next' ? 'resolved' : $value }}">
+                @if ($value === 'next')<input type="hidden" name="next" value="1">@endif
+                <button type="submit" @class(['primary' => $value === 'resolved']) @if ($value === 'next') title="Occurrences on {{ $release }} don’t reopen it: the fix ships with the next release" @endif>{{ $label }}</button>
             </form>
         @endforeach
+        @if ($workflow)
+            <form method="post" action="{{ route('errors.snooze', $issue) }}" class="snooze">
+                @csrf
+                <select name="for" aria-label="Snooze for">
+                    <option value="1h">1 hour</option><option value="24h" selected>24 hours</option><option value="7d">7 days</option>
+                    <option value="10">10 more times</option><option value="100">100 more times</option><option value="1000">1,000 more times</option>
+                </select>
+                <button type="submit">Snooze</button>
+            </form>
+            @if ($me !== null && $issue->assigned_to !== $me)
+                <form method="post" action="{{ route('errors.assign', $issue) }}">@csrf<input type="hidden" name="to" value="me"><button type="submit">Assign to me</button></form>
+            @elseif ($issue->assigned_to !== null)
+                <form method="post" action="{{ route('errors.assign', $issue) }}">@csrf<input type="hidden" name="to" value="nobody"><button type="submit">Unassign</button></form>
+            @endif
+        @endif
         <button type="button" data-copy="errors-markdown">Copy as Markdown</button>
         @if ($newIssue)<a class="button" href="{{ $newIssue }}" target="_blank" rel="noopener noreferrer">Create issue</a>@endif
     </div>
@@ -171,5 +194,29 @@
                 @endforeach
             </table>
         @endif
+    @endif
+
+    @if ($workflow)
+        <h2 id="activity">Activity</h2>
+        <ol class="activity">
+            @foreach ($activity as $entry)
+                <li @class(['comment' => $entry->type === 'comment'])>
+                    <span class="who">{{ $entry->user_name ?? ($entry->type === 'comment' ? 'Someone' : 'Errors') }}</span>
+                    <time class="muted" datetime="{{ $entry->created_at?->toIso8601String() }}" title="{{ $entry->created_at?->toDayDateTimeString() }}">{{ $entry->created_at?->diffForHumans() }}</time>
+                    @if ($entry->type === 'comment')<div class="body">{{ $entry->body }}</div>@else<div class="what">{{ $entry->describe() }}</div>@endif
+                </li>
+            @endforeach
+            <li class="first muted">First seen {{ $issue->first_seen_at?->toDayDateTimeString() }}</li>
+        </ol>
+        <form method="post" action="{{ route('errors.comment', $issue) }}" class="comment-form">
+            @csrf
+            <textarea name="body" rows="3" maxlength="5000" required placeholder="Add a comment: what you found, what you tried" aria-label="Comment"></textarea>
+            <button type="submit">Comment</button>
+        </form>
+        <form method="post" action="{{ route('errors.merge', $issue) }}" class="merge-form">
+            @csrf
+            <label class="muted">Same bug as another error? Merge it into <input type="number" name="into" min="1" required placeholder="#" aria-label="The error to merge it into"></label>
+            <button type="submit">Merge</button>
+        </form>
     @endif
 @endsection
