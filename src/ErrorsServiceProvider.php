@@ -176,7 +176,7 @@ class ErrorsServiceProvider extends ServiceProvider
 
             $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs, $default): void {
                 // The package's own reads and writes aren't what happened before.
-                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags)\b/', $event->sql) === 1) {
+                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags|activity|aliases)\b/', $event->sql) === 1) {
                     return;
                 }
 

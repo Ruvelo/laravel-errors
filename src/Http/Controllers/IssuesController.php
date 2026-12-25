@@ -12,6 +12,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Carbon;
 use Ruvelo\Errors\Errors;
 use Ruvelo\Errors\Models\Issue;
+use Ruvelo\Errors\Schema;
 
 final class IssuesController extends Controller
 {
@@ -117,11 +118,7 @@ final class IssuesController extends Controller
     /** Whether the 1.2 migration has run. */
     private function hasTags(): bool
     {
-        try {
-            return (new Issue)->getConnection()->getSchemaBuilder()->hasTable('error_tags');
-        } catch (\Throwable) {
-            return false;
-        }
+        return Schema::has('error_tags');
     }
 
     public function show(Request $request, string $issue): Response

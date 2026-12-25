@@ -265,10 +265,13 @@ final class RecordingTest extends TestCase
     public function test_recording_never_throws_and_says_why_in_the_log(): void
     {
         Log::spy();
+        Schema::drop('error_aliases');
+        Schema::drop('error_activity');
         Schema::drop('error_tags');
         Schema::drop('error_counts');
         Schema::drop('error_occurrences');
         Schema::drop('error_issues');
+        $this->schemaChanged();
 
         $this->reportNow(Failures::refund());
 

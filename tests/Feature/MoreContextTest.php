@@ -66,6 +66,7 @@ final class MoreContextTest extends TestCase
         Schema::drop('error_tags');
         Schema::table('error_occurrences', fn ($table) => $table->dropColumn(['breadcrumbs', 'tags']));
         Schema::table('error_issues', fn ($table) => $table->dropColumn('users'));
+        $this->schemaChanged();
         Gate::define('viewErrors', fn ($user = null): bool => true);
 
         Log::info('Before');
@@ -81,6 +82,7 @@ final class MoreContextTest extends TestCase
     {
         Schema::drop('error_tags');
         Schema::create('error_tags', fn ($table) => $table->string('nothing_like_it')->nullable());
+        $this->schemaChanged();
 
         $this->reportNow(Failures::refund());
 

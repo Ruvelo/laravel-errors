@@ -27,9 +27,6 @@ final class Writer
 {
     private const DROPPED_KEY = 'ruvelo-errors:dropped';
 
-    /** @var array<string, bool> Columns and tables added after 1.0, once looked for */
-    private array $schema = [];
-
     /** At most this many values a tag keeps per error; users are counted up to USERS. */
     private const TAG_VALUES = 100;
 
@@ -218,7 +215,7 @@ final class Writer
 
         // Added after 1.0: written once their migrations have run.
         foreach (['previous', 'breadcrumbs', 'tags'] as $column) {
-            if (! $this->has($issue, 'error_occurrences', $column)) {
+            if (! Schema::has('error_occurrences', $column)) {
                 unset($occurrence[$column]);
             }
         }
@@ -239,13 +236,6 @@ final class Writer
         }
     }
 
-    private function has(Issue $issue, string $table, ?string $column = null): bool
-    {
-        $schema = $issue->getConnection()->getSchemaBuilder();
-
-        return $this->schema[$table.'.'.$column] ??= $column === null ? $schema->hasTable($table) : $schema->hasColumn($table, $column);
-    }
-
     /**
      * Counts the occurrence under each of its tags. A value new to the error
      * is added while the tag has fewer than TAG_VALUES; a new user also adds
@@ -253,7 +243,7 @@ final class Writer
      */
     private function countTags(Issue $issue, Report $report): void
     {
-        if ($report->tags === [] || ! $this->has($issue, 'error_tags')) {
+        if ($report->tags === [] || ! Schema::has('error_tags')) {
             return;
         }
 
@@ -280,7 +270,7 @@ final class Writer
                 continue;
             }
 
-            if ($key === 'user' && $this->has($issue, 'error_issues', 'users')) {
+            if ($key === 'user' && Schema::has('error_issues', 'users')) {
                 Issue::query()->whereKey($issue->getKey())->increment('users');
             }
         }

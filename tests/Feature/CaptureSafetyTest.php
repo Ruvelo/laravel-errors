@@ -229,6 +229,7 @@ final class CaptureSafetyTest extends TestCase
     public function test_an_app_that_has_not_migrated_yet_still_records(): void
     {
         Schema::table('error_occurrences', fn ($table) => $table->dropColumn('previous'));
+        $this->schemaChanged();
 
         $this->reportNow(new RuntimeException('Before the migration', 0, new \LogicException('cause')));
 
