@@ -1,6 +1,7 @@
 @php($location = $frame['file'].($frame['line'] ? ':'.$frame['line'] : ''))
-@php($editorUrl = $frame['app'] ? \Ruvelo\Errors\Links::editor($frame['file'], $frame['line'] ?: null) : null)
-@php($sourceUrl = $frame['app'] ? \Ruvelo\Errors\Links::source($frame['file'], $frame['line'] ?: null, $release ?? null) : null)
+@php($local = $frame['app'] && ! str_starts_with($frame['file'], '/') && ! str_contains($frame['file'], '://'))
+@php($editorUrl = $local ? \Ruvelo\Errors\Links::editor($frame['file'], $frame['line'] ?: null) : null)
+@php($sourceUrl = $local ? \Ruvelo\Errors\Links::source($frame['file'], $frame['line'] ?: null, $release ?? null) : null)
 @php($links = ($editorUrl || $sourceUrl) ? view('ruvelo-errors::links', ['editorUrl' => $editorUrl, 'sourceUrl' => $sourceUrl])->render() : '')
 @if (isset($frame['code']))
     <details class="frame app" @if ($open) open @endif>

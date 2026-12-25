@@ -5,7 +5,7 @@
 @section('content')
     <p class="muted"><a href="{{ route('errors.index') }}">← All errors</a></p>
 
-    <h1>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
+    <h1>{{ $issue->shortException() }}@if ($issue->isBrowser())<span class="badge browser">Browser</span>@endif @if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</h1>
     <p class="muted mono">{{ $issue->exception }}@if ($issue->location() !== '') · {{ $issue->location() }}@endif</p>
     <div class="message-box">{{ $issue->message }}</div>
     @if ($workflow && ($issue->assigned_name || $issue->isSnoozed() || ($issue->status === 'resolved' && $issue->resolved_release)))
@@ -113,6 +113,7 @@
 
         <h2>Stack trace</h2>
         @php($frames = $occurrence->trace ?? [])
+        @if ($frames === [])<p class="muted">None was sent{{ $issue->isBrowser() ? ': a rejection with something other than an Error has no stack' : '' }}.</p>@endif
         @php($groups = [])
         @foreach ($frames as $frame)
             @php($last = array_key_last($groups))
@@ -194,6 +195,20 @@
                 @endforeach
             </table>
         @endif
+    @endif
+
+    @if ($feedback->isNotEmpty())
+        <h2 id="feedback">Feedback <span class="muted">· {{ $feedback->count() >= 50 ? 'the last 50' : $feedback->count() }} from people who saw it</span></h2>
+        <ol class="activity feedback">
+            @foreach ($feedback as $entry)
+                <li class="comment">
+                    <span class="who">{{ $entry->name ?: 'Someone' }}</span>@if ($entry->email) <a class="muted" href="mailto:{{ $entry->email }}">{{ $entry->email }}</a>@endif
+                    <time class="muted" datetime="{{ $entry->created_at?->toIso8601String() }}" title="{{ $entry->created_at?->toDayDateTimeString() }}">{{ $entry->created_at?->diffForHumans() }}</time>
+                    @if ($entry->url)<span class="muted mono">{{ $entry->url }}</span>@endif
+                    <div class="body">{{ $entry->comments }}</div>
+                </li>
+            @endforeach
+        </ol>
     @endif
 
     @if ($workflow)

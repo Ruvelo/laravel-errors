@@ -6,6 +6,7 @@ namespace Ruvelo\Errors;
 
 use Closure;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Notifications\Notification as BaseNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Ruvelo\Errors\Alerts\Hooks;
@@ -74,6 +75,29 @@ final class Notifier
         if ($hooks) {
             $this->hooks->send($notification->title(), $notification->summary(), Errors::url($issue), $notification->payload());
         }
+    }
+
+    /**
+     * News that isn't one error's (a missed cron, the week's summary): to
+     * the mail addresses and the webhooks.
+     *
+     * @param  array<string, mixed>  $payload  What a webhook receives
+     * @return bool Whether there was anywhere to send it
+     */
+    public function broadcast(BaseNotification $notification, string $title, string $text, ?string $url, array $payload): bool
+    {
+        $mail = array_values(array_filter((array) config('errors.notifications.mail', []), fn ($address): bool => is_string($address) && $address !== ''));
+        $hooks = $this->hooks->any();
+
+        if ($mail !== []) {
+            (new AnonymousNotifiable)->route('mail', $mail)->notify($notification);
+        }
+
+        if ($hooks) {
+            $this->hooks->send($title, $text, $url, $payload);
+        }
+
+        return $mail !== [] || $hooks;
     }
 
     /** Marks the issue as notified, unless it was within the cooldown. */

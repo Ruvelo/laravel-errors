@@ -6,12 +6,15 @@ namespace Ruvelo\Errors\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Ruvelo\Errors\Capture\GitRelease;
 use Ruvelo\Errors\Errors;
 use Ruvelo\Errors\ErrorsServiceProvider;
+use Ruvelo\Errors\Models\Monitor;
+use Ruvelo\Errors\Schema as ErrorsSchema;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
 
@@ -40,6 +43,7 @@ final class DoctorCommand extends Command
         $this->notifications();
         $this->pages();
         $this->api();
+        $this->extras();
 
         $this->newLine();
 
@@ -198,6 +202,31 @@ final class DoctorCommand extends Command
         $middleware === []
             ? $this->toCheck('API', 'on, but closed: set ERRORS_API_TOKEN, or middleware that signs the caller in')
             : $this->passed('API', 'on, behind '.implode(', ', $middleware).' and viewErrors');
+    }
+
+    /** Cron monitors, browser errors and feedback, when they're on. */
+    private function extras(): void
+    {
+        if (config('errors.crons.enabled')) {
+            $scheduler = ErrorsSchema::has('error_monitors') ? Monitor::query()->where('key', Monitor::keyFor(Monitor::SCHEDULER))->value('last_started_at') : null;
+
+            match (true) {
+                ! ErrorsSchema::has('error_monitors') => $this->failed('Crons', 'on, but not migrated: php artisan migrate'),
+                $scheduler === null => $this->toCheck('Crons', 'on: the scheduler hasn’t run since. Is schedule:run in the crontab?'),
+                Carbon::parse((string) $scheduler)->lt(Carbon::now()->subMinutes(10)) => $this->toCheck('Crons', 'the scheduler last ran '.Carbon::parse((string) $scheduler)->diffForHumans()),
+                default => $this->passed('Crons', 'the scheduler last ran '.Carbon::parse((string) $scheduler)->diffForHumans()),
+            };
+        }
+
+        if (config('errors.browser.enabled')) {
+            $this->passed('Browser errors', 'on: put @errorsBrowser in your layouts’ <head>');
+        }
+
+        if (config('errors.feedback.enabled')) {
+            ErrorsSchema::has('error_feedback')
+                ? $this->passed('Feedback', config('errors.feedback.inject', true) ? 'on the 500 page' : 'on: put @errorsFeedback in your 500 page')
+                : $this->failed('Feedback', 'on, but not migrated: php artisan migrate');
+        }
     }
 
     private function passed(string $check, string $detail): void

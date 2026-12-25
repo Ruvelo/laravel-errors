@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static void record(\Throwable $e)
  * @method static void breadcrumb(string $category, string $message, array<string, mixed> $data = [], string $level = 'info')
  * @method static void flush()
+ * @method static string|null lastEventToken()
  * @method static void notifyUsing(\Closure $callback)
  * @method static void fingerprintUsing(?\Closure $callback)
  * @method static \Ruvelo\Errors\Models\Issue|null find(int|string $issue)

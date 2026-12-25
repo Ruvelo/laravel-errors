@@ -7,7 +7,9 @@ namespace Ruvelo\Errors\Console;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Ruvelo\Errors\Models\Issue;
+use Ruvelo\Errors\Models\Monitor;
 use Ruvelo\Errors\Models\Occurrence;
+use Ruvelo\Errors\Schema;
 
 final class PruneCommand extends Command
 {
@@ -38,6 +40,11 @@ final class PruneCommand extends Command
         $counts = (new Issue)->getConnection()->table('error_counts')
             ->where('day', '<', Carbon::today()->subDays(max(90, $issueDays))->toDateString())
             ->delete();
+
+        // Tasks no longer in the schedule: not seen for 30 days.
+        if (Schema::has('error_monitors')) {
+            Monitor::query()->where('updated_at', '<', Carbon::now()->subDays(30))->delete();
+        }
 
         $this->components->info(sprintf('Pruned %d occurrences, %d errors and %d daily counts.', $occurrences, $issues->count(), $counts));
 

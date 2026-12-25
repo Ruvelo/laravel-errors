@@ -140,6 +140,46 @@ return [
     ],
 
     /*
+    | Browser errors: @errorsBrowser in a layout's <head> sends each uncaught
+    | JavaScript error and unhandled rejection to the app, listed with its
+    | own. Off by default. Only the site's own pages are heard, per_minute
+    | from one address; sample keeps a share of pages (1.0 is all); ignore
+    | leaves out errors whose message or stack contains one of its strings.
+    */
+    'browser' => [
+        'enabled' => (bool) env('ERRORS_BROWSER', false),
+        'path' => 'errors/browser',
+        'sample' => 1.0,
+        'per_minute' => 10,
+        'ignore' => [],
+    ],
+
+    /*
+    | Feedback: a short form on the 500 page ("what were you doing?") whose
+    | answers show on the error they're about, and go to the same channels,
+    | once an hour per error. Off by default. inject adds it to the error
+    | page before </body>; with your own page, put @errorsFeedback in it.
+    */
+    'feedback' => [
+        'enabled' => (bool) env('ERRORS_FEEDBACK', false),
+        'path' => 'errors/feedback',
+        'inject' => true,
+    ],
+
+    /*
+    | Cron monitors: every scheduled task's runs, at /errors/crons. Off by
+    | default. A task that's missed (due, and not started grace_minutes
+    | later), fails `failures` times in a row, or runs past stuck_minutes
+    | alerts through the same channels, and again once it's fine.
+    */
+    'crons' => [
+        'enabled' => (bool) env('ERRORS_CRONS', false),
+        'grace_minutes' => 5,
+        'stuck_minutes' => 60,
+        'failures' => 2,
+    ],
+
+    /*
     | Links from an error's page. editor opens a frame in your editor
     | (phpstorm, vscode, cursor, zed, sublime… or a URL with {path} and
     | {line}; null uses app.editor), from editor_path: your checkout, when

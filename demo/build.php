@@ -78,6 +78,9 @@ foreach ([
     'QUEUE_CONNECTION' => 'sync',
     'MAIL_MAILER' => 'array',
     'ERRORS_PATH' => PATH,
+    'ERRORS_CRONS' => 'true',
+    'ERRORS_BROWSER' => 'true',
+    'ERRORS_FEEDBACK' => 'true',
 ] as $key => $value) {
     putenv("{$key}={$value}");
     $_ENV[$key] = $_SERVER[$key] = $value;
@@ -130,6 +133,10 @@ Route::post('/checkout/{plan}', [CheckoutController::class, 'pay'])->name('check
 Route::post('/webhooks/stripe/{event}', [WebhookController::class, 'stripe'])->name('webhooks.stripe');
 
 app(Schedule::class)->call(new ReconcilePayouts)->dailyAt('06:00')->name('payouts:reconcile');
+// The rest of Halyard's schedule, which runs fine (the work is a short pause).
+app(Schedule::class)->call(fn () => usleep(mt_rand(15, 60) * 1000))->hourly()->name('search:reindex');
+app(Schedule::class)->call(fn () => usleep(mt_rand(40, 90) * 1000))->dailyAt('03:00')->name('backups:database');
+app(Schedule::class)->call(fn () => usleep(mt_rand(10, 30) * 1000))->dailyAt('08:00')->name('invoices:remind');
 
 // --- Two weeks of Halyard -----------------------------------------------------
 
@@ -147,7 +154,7 @@ mt_srand(2026);
 $maya = new GenericUser(['id' => 12, 'name' => 'Maya Chen']);
 $sam = new GenericUser(['id' => 31, 'name' => 'Sam Okafor']);
 
-$visit = function (string $method, string $uri, ?int $user = null, array $body = []) use ($http, $tenants, $agents): void {
+$visit = function (string $method, string $uri, ?int $user = null, array $body = []) use ($http, $tenants, $agents): string {
     Context::flush();
     Context::add('tenant', $tenants[mt_rand(0, count($tenants) - 1)]);
 
@@ -164,6 +171,32 @@ $visit = function (string $method, string $uri, ?int $user = null, array $body =
     $response = $http->handle($request);
     $http->terminate($request, $response);
     // As in a worker: the jobs and tasks that run next aren't part of this request.
+    app()->forgetInstance('request');
+
+    return (string) $response->getContent();
+};
+
+// What a page's script sends, as @errorsBrowser does it.
+$beacon = function (string $page, array $error) use ($http, $agents): void {
+    $request = Request::create(HOST.'/errors/browser', 'POST', server: [
+        'HTTP_USER_AGENT' => $agents[[1, 3][mt_rand(0, 1)]],
+        'HTTP_ORIGIN' => HOST,
+        'CONTENT_TYPE' => 'application/json',
+        'REMOTE_ADDR' => '198.51.100.'.mt_rand(2, 250),
+    ], content: (string) json_encode($error + ['u' => HOST.$page, 'f' => '', 'l' => 0]));
+    $response = $http->handle($request);
+    $http->terminate($request, $response);
+    app()->forgetInstance('request');
+};
+
+// What someone types in the 500 page's form.
+$feedback = function (string $html, array $answer) use ($http): void {
+    if (preg_match('/name="token" value="([^"]+)"/', $html, $match) !== 1) {
+        return;
+    }
+    $request = Request::create(HOST.'/errors/feedback', 'POST', $answer + ['token' => html_entity_decode($match[1])], server: ['REMOTE_ADDR' => '203.0.113.'.mt_rand(2, 250)]);
+    $response = $http->handle($request);
+    $http->terminate($request, $response);
     app()->forgetInstance('request');
 };
 
@@ -185,9 +218,15 @@ foreach ($days as $n => $day) {
     config()->set('errors.release', $day >= '2026-12-16' ? '7b13e08' : '4f2c9a1');
     $today = $day === '2026-12-21';
 
-    // The nightly reconciliation, every morning.
-    $at($day, 6);
-    Artisan::call('schedule:run');
+    // The scheduler, every hour on the hour; the server was down from 2:00
+    // to 5:00 this morning, so the backup and the reindex were missed.
+    foreach (range(0, 23) as $hour) {
+        if (($today && $hour >= 2 && $hour <= 5) || Carbon::parse($day)->setTime($hour, 0)->gt(NOW)) {
+            continue;
+        }
+        Carbon::setTestNow(Carbon::parse($day)->setTime($hour, 0));
+        Artisan::call('schedule:run');
+    }
 
     // Invoice downloads deadlocking, more as traffic grows.
     foreach (range(1, $today ? 9 : 6 + $n * 2) as $i) {
@@ -269,6 +308,31 @@ foreach ($days as $n => $day) {
         Errors::resolveInNextRelease($vat, $sam);
     }
 
+    // The seat picker's script, broken on Safari since the release of the 16th.
+    if ($day >= '2026-12-16') {
+        foreach (range(1, $today ? 3 : mt_rand(4, 8)) as $i) {
+            $at($day, $today ? mt_rand(7, 9) : mt_rand(8, 21), mt_rand(0, 59));
+            $beacon('/checkout/growth?seats='.mt_rand(2, 12), [
+                'n' => 'TypeError',
+                'm' => "null is not an object (evaluating 'picker.querySelector')",
+                's' => 'initSeatPicker@'.HOST."/build/assets/checkout-Cm3x8QpL.js:41:27\nmountCheckout@".HOST."/build/assets/checkout-Cm3x8QpL.js:118:5\n@".HOST.'/build/assets/app-D4kq0Lzv.js:9:1203',
+            ]);
+        }
+    }
+    if ($day === '2026-12-12') {
+        $at($day, 15, 20);
+        $beacon('/dashboard', ['n' => 'UnhandledRejection', 'm' => '{"message":"Request failed with status code 502"}', 's' => '']);
+    }
+
+    // Two customers say what they were doing when the VAT line broke.
+    if ($day === '2026-12-17' || $day === '2026-12-19') {
+        $at($day, 11, $day === '2026-12-17' ? 4 : 37);
+        $html = $visit('GET', '/invoices/'.mt_rand(4100, 4899), mt_rand(1, 400));
+        $feedback($html, $day === '2026-12-17'
+            ? ['comments' => 'Opening last month’s invoice to forward it to our accountant. It worked last week.', 'name' => 'Priya Nair', 'email' => 'priya@northwind.example']
+            : ['comments' => 'Every invoice I open since this week shows this page. We have a VAT return due Friday.', 'name' => 'Tom Becker', 'email' => 'tom@kestrel-labs.example']);
+    }
+
     // The margins report, opened now and then by the finance team.
     if ($n % 3 === 1) {
         $at($day, $today ? 8 : 16, mt_rand(0, 59));
@@ -277,6 +341,10 @@ foreach ($days as $n => $day) {
 }
 
 Errors::flush();
+
+// The scheduler's last run, a minute ago.
+Carbon::setTestNow(Carbon::parse(NOW)->subMinute());
+Artisan::call('schedule:run');
 Carbon::setTestNow(Carbon::parse(NOW));
 
 // Finance knows about the empty-revenue month: quiet for a week.
@@ -439,7 +507,7 @@ $write = function (string $root, string $path, string $html, bool $withBanner = 
     file_put_contents($file, $html);
 };
 
-$pages = ['' => '', 'resolved/' => '?status=resolved', 'ignored/' => '?status=ignored', 'all/' => '?status=all'];
+$pages = ['' => '', 'crons/' => '/crons', 'resolved/' => '?status=resolved', 'ignored/' => '?status=ignored', 'all/' => '?status=all'];
 
 foreach (Issue::query()->with('occurrenceRecords')->get() as $issue) {
     $pages[$issue->id.'/'] = '/'.$issue->id;
