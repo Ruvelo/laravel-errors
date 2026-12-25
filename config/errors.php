@@ -102,14 +102,41 @@ return [
     'redact' => ['password', 'passwd', 'pwd', 'secret', 'token', 'key', 'apikey', 'auth', 'authorization', 'cookie', 'session', 'credential', 'private', 'card', 'cvv', 'cvc', 'iban', 'ssn', 'signature', 'otp', 'pin', 'hash', 'jwt'],
 
     /*
-    | New errors and errors that come back after being resolved. Mail goes to
-    | these addresses; Errors::notifyUsing() adds users of your app (who then
-    | get it in their database or Ruvelo Inbox notifications).
+    | New errors, errors that come back after being resolved, errors that
+    | wake from a snooze, and alerts. Mail goes to these addresses;
+    | Errors::notifyUsing() adds users of your app (who then get it in their
+    | database or Ruvelo Inbox notifications). Slack and Discord take an
+    | incoming webhook URL; webhook gets JSON, signed with webhook_secret.
     */
     'notifications' => [
         'mail' => array_values(array_filter(array_map('trim', explode(',', (string) env('ERRORS_NOTIFY_MAIL', ''))))),
         'channels' => ['mail'],
         'cooldown_minutes' => 60,
+        'slack' => env('ERRORS_SLACK_WEBHOOK'),
+        'discord' => env('ERRORS_DISCORD_WEBHOOK'),
+        'webhook' => env('ERRORS_WEBHOOK_URL'),
+        'webhook_secret' => env('ERRORS_WEBHOOK_SECRET'),
+    ],
+
+    /*
+    | Alerts beside "new" and "back again", through the same channels. None
+    | by default. Each rule alerts once per error per window:
+    |
+    |   ['occurrences' => 100, 'per' => 'hour'],   // or 'day'
+    |   ['spike' => 5],                             // an hour five times its usual rate (and 10 or more)
+    |   ['users' => 50],                            // once it has hit 50 people
+    |
+    | Add 'environment' => 'production' to a rule to only alert there.
+    */
+    'alerts' => [],
+
+    /*
+    | A summary of the week (new errors, those that came back, the most
+    | frequent), on Monday morning to the same channels. Off by default:
+    | php artisan errors:summary sends it at any time.
+    */
+    'summary' => [
+        'weekly' => (bool) env('ERRORS_WEEKLY_SUMMARY', false),
     ],
 
     /*

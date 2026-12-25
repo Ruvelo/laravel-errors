@@ -32,6 +32,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Ruvelo\Errors\Alerts\Rules;
 use Ruvelo\Errors\Capture\Breadcrumbs;
 use Ruvelo\Errors\Capture\Fingerprint;
 use Ruvelo\Errors\Capture\Recorder;
@@ -55,7 +56,14 @@ class ErrorsServiceProvider extends ServiceProvider
         $this->app->singleton(StackTrace::class, fn ($app) => new StackTrace($app->basePath()));
         $this->app->singleton(Fingerprint::class);
         $this->app->singleton(Notifier::class);
-        $this->app->singleton(Writer::class, fn ($app) => new Writer($app['cache']->store(), $app['events'], $app->make(Notifier::class)));
+        $this->app->singleton(Workflow::class);
+        $this->app->singleton(Writer::class, fn ($app) => new Writer(
+            $app['cache']->store(),
+            $app['events'],
+            $app->make(Notifier::class),
+            $app->make(Workflow::class),
+            new Rules($app['cache']->store(), $app->make(Notifier::class), $app->make(Workflow::class)),
+        ));
         $this->app->singleton(Breadcrumbs::class);
         $this->app->singleton(Recorder::class);
         $this->app->singleton(Errors::class);
@@ -89,6 +97,8 @@ class ErrorsServiceProvider extends ServiceProvider
                 Console\TestCommand::class,
                 Console\ImportCommand::class,
                 Console\DoctorCommand::class,
+                Console\SummaryCommand::class,
+                Console\MergeCommand::class,
             ]);
 
             $this->publishes([__DIR__.'/../config/errors.php' => $this->app->configPath('errors.php')], 'errors-config');
@@ -97,6 +107,10 @@ class ErrorsServiceProvider extends ServiceProvider
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 if (config('errors.prune.schedule', true)) {
                     $schedule->command('errors:prune')->daily()->name('errors:prune')->withoutOverlapping()->onOneServer();
+                }
+
+                if (config('errors.summary.weekly', false)) {
+                    $schedule->command('errors:summary')->weeklyOn(1, '8:00')->name('errors:summary')->onOneServer();
                 }
             });
         }
@@ -172,17 +186,15 @@ class ErrorsServiceProvider extends ServiceProvider
         });
 
         if ($on('queries')) {
-            $default = config('database.default');
-
-            $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs, $default): void {
+            $this->on($events, QueryExecuted::class, function (QueryExecuted $event) use ($crumbs): void {
                 // The package's own reads and writes aren't what happened before.
-                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags)\b/', $event->sql) === 1) {
+                if (str_contains($event->sql, 'error_') && preg_match('/\berror_(issues|occurrences|counts|tags|activity|aliases)\b/', $event->sql) === 1) {
                     return;
                 }
 
                 $data = ['ms' => round((float) $event->time, 1)];
 
-                if ($event->connectionName !== $default) {
+                if ($event->connectionName !== config('database.default')) {
                     $data['connection'] = $event->connectionName;
                 }
 
@@ -288,6 +300,11 @@ class ErrorsServiceProvider extends ServiceProvider
                     Route::get('/', [IssuesController::class, 'index'])->name('index');
                     Route::get('/{issue}', [IssuesController::class, 'show'])->whereNumber('issue')->name('show');
                     Route::post('/{issue}/status', [IssuesController::class, 'status'])->whereNumber('issue')->name('status');
+                    Route::post('/{issue}/assign', [IssuesController::class, 'assign'])->whereNumber('issue')->name('assign');
+                    Route::post('/{issue}/snooze', [IssuesController::class, 'snooze'])->whereNumber('issue')->name('snooze');
+                    Route::post('/{issue}/comment', [IssuesController::class, 'comment'])->whereNumber('issue')->name('comment');
+                    Route::post('/{issue}/merge', [IssuesController::class, 'merge'])->whereNumber('issue')->name('merge');
+                    Route::post('/bulk', [IssuesController::class, 'bulk'])->name('bulk');
                 });
         }
 

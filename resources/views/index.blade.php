@@ -7,9 +7,9 @@
         <p class="notice bad" role="alert">{{ number_format($dropped) }} {{ $dropped === 1 ? 'error was' : 'errors were' }} not written in the last hour: more than {{ config('errors.rate_limit') }} a minute came in. They're counted here, not below.</p>
     @endif
 
-    @php($keep = array_filter(['q' => $search ?: null, 'sort' => $sort === 'last' ? null : $sort, 'period' => $period ?: null, 'environment' => $filters['environment'] ?? null, 'release' => $filters['release'] ?? null, 'tag' => collect($filters)->except(['environment', 'release'])->map(fn ($v, $k) => $k.':'.$v)->first()]))
+    @php($keep = array_filter(['q' => $search ?: null, 'sort' => $sort === 'last' ? null : $sort, 'period' => $period ?: null, 'environment' => $filters['environment'] ?? null, 'release' => $filters['release'] ?? null, 'tag' => collect($filters)->except(['environment', 'release'])->map(fn ($v, $k) => $k.':'.$v)->first(), 'assigned' => $mine ? 'me' : null]))
     <ul class="tabs" aria-label="Status">
-        @foreach (['open' => 'Open', 'resolved' => 'Resolved', 'ignored' => 'Ignored', 'all' => 'All'] as $value => $label)
+        @foreach (['open' => 'Open', ...($workflow ? ['snoozed' => 'Snoozed'] : []), 'resolved' => 'Resolved', 'ignored' => 'Ignored', 'all' => 'All'] as $value => $label)
             <li><a href="{{ route('errors.index', ['status' => $value] + $keep) }}" @if ($status === $value) aria-current="page" @endif>{{ $label }} <span class="muted">{{ $value === 'all' ? array_sum($counts) : ($counts[$value] ?? 0) }}</span></a></li>
         @endforeach
     </ul>
@@ -40,6 +40,7 @@
             Sort:
             <a href="{{ route('errors.index', ['status' => $status] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'last') aria-current="true" @endif>latest</a> ·
             <a href="{{ route('errors.index', ['status' => $status, 'sort' => 'count'] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'count') aria-current="true" @endif>most frequent</a>
+            @if ($workflow && $me !== null) · <a href="{{ route('errors.index', ['status' => $status] + ($mine ? collect($keep)->except('assigned')->all() : ['assigned' => 'me'] + $keep)) }}" @if ($mine) aria-current="true" @endif>assigned to me</a>@endif
             @if ($tagged) · <a href="{{ route('errors.index', ['status' => $status, 'sort' => 'users'] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'users') aria-current="true" @endif>most people</a>@endif
         </span>
     </div>
@@ -52,9 +53,11 @@
             @foreach ($issues as $issue)
                 @php($series = $trends[$issue->id] ?? [])
                 @php($peak = max(1, ...($series ?: [0])))
+                <div class="item">
+                @if ($workflow)<input type="checkbox" name="ids[]" value="{{ $issue->id }}" form="errors-bulk" aria-label="Select {{ $issue->shortException() }} #{{ $issue->id }}">@endif
                 <a class="row" href="{{ route('errors.show', $issue) }}">
                     <span class="what">
-                        <strong>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif</strong>
+                        <strong>{{ $issue->shortException() }}@if ($issue->isRegression())<span class="badge regressed">Back again</span>@elseif ($issue->isSnoozed())<span class="badge ignored">Snoozed</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ ucfirst($issue->status) }}</span>@endif @if ($issue->assigned_name)<span class="assignee" title="Assigned to {{ $issue->assigned_name }}">{{ $issue->assigned_name }}</span>@endif</strong>
                         <span class="message">{{ $issue->message }}</span>
                         <span class="where">{{ $issue->location() }}</span>
                     </span>
@@ -62,9 +65,20 @@
                     <span class="count">{{ number_format($issue->occurrences) }}@if (($issue->users ?? 0) > 0)<small>{{ number_format($issue->users) }} {{ $issue->users === 1 ? 'person' : 'people' }}</small>@endif</span>
                     <span class="seen"><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}" title="{{ $issue->last_seen_at?->toDayDateTimeString() }}">{{ $issue->last_seen_at?->diffForHumans(short: true) }}</time></span>
                 </a>
+                </div>
             @endforeach
         @endif
     </div>
+
+    @if ($workflow && $issues->isNotEmpty())
+        <form method="post" action="{{ route('errors.bulk') }}" id="errors-bulk" class="bulk">
+            @csrf
+            <span class="muted">With the ticked errors:</span>
+            <button type="submit" name="action" value="resolve" class="primary">Resolve</button>
+            <button type="submit" name="action" value="ignore">Ignore</button>
+            <button type="submit" name="action" value="merge" title="Into the one with the most occurrences">Merge</button>
+        </form>
+    @endif
 
     @if ($issues->hasPages())
         <nav class="pages" aria-label="Pages">

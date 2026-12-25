@@ -9,6 +9,7 @@ use Ruvelo\Errors\Capture\StackTrace;
 use Ruvelo\Errors\ErrorsServiceProvider;
 use Ruvelo\Errors\Facades\Errors;
 use Ruvelo\Errors\Models\Issue;
+use Ruvelo\Errors\Schema;
 use Throwable;
 
 abstract class TestCase extends Orchestra
@@ -59,6 +60,19 @@ abstract class TestCase extends Orchestra
             'prefix' => '',
             'strict' => true,
         ];
+    }
+
+    protected function setUp(): void
+    {
+        Schema::forget();
+
+        parent::setUp();
+    }
+
+    /** After a test changes the error tables. */
+    protected function schemaChanged(): void
+    {
+        Schema::forget();
     }
 
     protected function defineDatabaseMigrations(): void

@@ -9,7 +9,7 @@ use Ruvelo\Errors\Errors;
 final class ResolveCommand extends IssueCommand
 {
     /** @var string */
-    protected $signature = 'errors:resolve {issues* : Ids or fingerprints}';
+    protected $signature = 'errors:resolve {issues* : Ids or fingerprints} {--next : In the next release: occurrences on the release running now don\'t reopen it}';
 
     /** @var string */
     protected $description = 'Mark errors resolved; they reopen if they happen again';
@@ -27,8 +27,8 @@ final class ResolveCommand extends IssueCommand
                 continue;
             }
 
-            $errors->status($issue, 'resolved');
-            $this->components->info(sprintf('#%d %s: resolved.', $issue->id, $issue->shortException()));
+            $this->option('next') ? $errors->resolveInNextRelease($issue) : $errors->resolve($issue);
+            $this->components->info(sprintf('#%d %s: resolved%s.', $issue->id, $issue->shortException(), $this->option('next') ? ' in the next release' : ''));
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;

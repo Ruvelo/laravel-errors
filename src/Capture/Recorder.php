@@ -687,7 +687,8 @@ final class Recorder
         return $source === null ? null : Text::clean($source, 500);
     }
 
-    private function release(): ?string
+    /** The release errors are tagged with now: errors.release, or the git commit. */
+    public function release(): ?string
     {
         $configured = config('errors.release');
 

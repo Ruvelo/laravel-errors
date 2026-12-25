@@ -41,7 +41,8 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 - **Tells you when a fix didn't hold.** A resolved error that comes back reopens as *Back again*, with the release it came back on, and you get an email.
 - **Safe by default.** Query errors keep their SQL without the bound values; tokens are blanked in URLs, headers, context and messages; no bodies unless you ask, never cookies.
 - **Never slows a request.** Written after the response, rate-limited, and it never throws.
-- **Small.** No dependencies beyond Laravel, four tables, and it all reads in an afternoon.
+- **Works like a team tool.** Assign, snooze, resolve in the next release, comment, merge; alerts to Slack, Discord or a webhook when an error spikes.
+- **Small.** No dependencies beyond Laravel, a handful of tables, and it all reads in an afternoon.
 
 <p align="center">
   <img src="art/error-dark.webp" alt="An error's page in dark mode: its message, counts, trend, the exception that caused it and the stack trace with the app's code" width="600">
@@ -137,22 +138,43 @@ Form and JSON fields are redacted like the rest (`password`, `card_number`, `tok
 - **Cleans up after itself.** `errors:prune` runs daily: occurrences after 30 days, and resolved or ignored errors not seen for 90.
 - **Octane-ready.** Errors are recorded in the request's own sandbox and written when it ends.
 
-## Resolving
+## Working on errors
 
-Each error is **open**, **resolved** or **ignored**.
+Each error is **open**, **resolved** or **ignored**, and an open one can be **snoozed**.
 
 - **Resolve** it once it's fixed. If it happens again it reopens, marked *Back again*, and you're told.
+- **Resolve in next release** when the fix isn't deployed yet: occurrences on the release running now are counted but don't reopen it; one on a later release does.
+- **Snooze** it for an hour, a day or a week, or until it happens 10, 100 or 1,000 more times. It leaves the Open list for the Snoozed one, and you're told when it wakes up.
 - **Ignore** it to stop hearing about it. It's still counted, but its occurrences aren't kept.
+- **Assign** it to yourself; the list shows who has what, and filters to *assigned to me*.
+- **Comment** on it: what you found, what you tried. Comments and every change (who resolved it, when it came back, when it woke) are in the error's **Activity**.
+- **Merge** errors that are the same bug: from an error's page, or by ticking them in the list. Their occurrences, counts and activity move into one, and errors like the merged ones are counted there from now on.
 
-From the pages, from the console (`php artisan errors:resolve 12`), from code (`Errors::resolve($issue)`), or from a dashboard through the [JSON feed](#a-dashboard-over-several-apps).
+From the pages; the console (`errors:resolve 12 --next`, `errors:merge 12 14`); code:
+
+```php
+Errors::resolveInNextRelease($issue, by: $user);
+Errors::snooze($issue, until: now()->addDay());   // or times: 100
+Errors::assign($issue, $user);
+Errors::comment($issue, 'Stripe times out on large carts', by: $user);
+Errors::merge($issue, $other);
+```
+
+or a dashboard through the [JSON feed](#a-dashboard-over-several-apps). Assigning, snoozing, comments and merging need the 1.3 migration; until it has run, the rest works as before.
 
 ## Notifications
 
-You're told about **new errors** and **errors that come back** after being resolved. Otherwise at most once per error an hour (`cooldown_minutes`); a resolved error that comes back is always news.
+You're told about **new errors**, errors that **come back** after being resolved, and errors that **wake** from a snooze. A new error at most once an hour (`cooldown_minutes`); coming back or waking up is always news.
 
 ```
 ERRORS_NOTIFY_MAIL=ops@example.com,you@example.com
+ERRORS_SLACK_WEBHOOK=https://hooks.slack.com/services/…
+ERRORS_DISCORD_WEBHOOK=https://discord.com/api/webhooks/…
+ERRORS_WEBHOOK_URL=https://ops.example.com/hooks/errors
+ERRORS_WEBHOOK_SECRET=a-long-random-string
 ```
+
+Slack and Discord take an [incoming webhook](https://api.slack.com/messaging/webhooks) URL. Messages are shown as written: nothing in an error's message can format the post or mention `@everyone`. Your own webhook gets JSON (`kind`, `reason`, `app`, `environment`, `issue`) with `X-Errors-Signature: sha256=…`, the HMAC of `{X-Errors-Timestamp}.{body}` with your secret. Each is one POST with a 4-second timeout; a failure is a line in your log, never a lost error.
 
 To tell users of the app, on their own channels:
 
@@ -164,6 +186,28 @@ Errors::notifyUsing(fn ($issue, string $kind) => User::where('is_admin', true)->
 
 They get it on `errors.notifications.channels`: `mail` by default, `database` too if you add it. With [Ruvelo Inbox](https://github.com/Ruvelo/laravel-inbox) installed and `database` among the channels, it shows in their inbox and bell and respects their preferences, with nothing else to set up. To do something else, listen for `IssueCreated` and `IssueRegressed`.
 
+### Alert rules
+
+Beside *new* and *back again*, alerts for an error that's getting worse. None by default; in `config/errors.php`:
+
+```php
+'alerts' => [
+    ['occurrences' => 100, 'per' => 'hour'],          // or 'day'
+    ['spike' => 5],                                    // an hour at five times its usual rate (10 or more)
+    ['users' => 50, 'environment' => 'production'],    // once it has hit 50 people, in production only
+],
+```
+
+Each rule alerts once per error per window (the hour, the day, or once for people), through the same channels, and shows in the error's activity. A spike is measured against the error's last 7 days, so it needs an error a day old or more. Snoozed and ignored errors don't alert.
+
+### Weekly summary
+
+```
+ERRORS_WEEKLY_SUMMARY=true
+```
+
+Every Monday at 8:00, to the same addresses and webhooks: how many occurrences, how many new errors, how many came back or were resolved, and the five most frequent. `php artisan errors:summary --days=30` sends one now; `--print` shows it in the console.
+
 ## Who can see the pages
 
 The pages are at `/errors` and, as with Telescope and Horizon, only in the `local` environment until you say otherwise. Define the `viewErrors` gate, in a service provider's `boot()`:
@@ -172,7 +216,7 @@ The pages are at `/errors` and, as with Telescope and Horizon, only in the `loca
 Gate::define('viewErrors', fn (User $user) => $user->is_admin);
 ```
 
-The list filters by status, searches exceptions, messages and files, sorts by latest or most frequent, and shows each error's last 14 days. An error's page has its trace with your code expanded and the framework folded away, what caused it, the request and context of each of its last occurrences, its last 30 days, and the Resolve, Ignore and Reopen buttons. **Copy as Markdown** puts the error, its request, causes and your frames on the clipboard, ready for an issue, a chat or a pull request. The pages are never framed or cached.
+The list filters by status, searches exceptions, messages and files, sorts by latest, most frequent or most people, shows each error's last 14 days and who it's assigned to, and acts on the errors you tick. An error's page has its trace with your code expanded and the framework folded away, what caused it, its breadcrumbs, the request and context of each of its last occurrences, its last 30 days and breakdown, the buttons to [work on it](#working-on-errors), and its activity. **Copy as Markdown** puts the error, its request, causes and your frames on the clipboard, ready for an issue, a chat or a pull request. The pages are never framed or cached.
 
 ## Links to your editor and your code
 
@@ -193,7 +237,9 @@ With `ERRORS_REPOSITORY` (GitHub, GitLab or Bitbucket), frames link to the code 
 | `errors:list` | The open errors, latest first. `--status=resolved\|ignored\|all`, `--limit=`, `--json` |
 | `errors:show 12` | An error and the trace of its latest occurrence. By id or fingerprint; `--json` |
 | `errors:doctor` | Checks recording, the database and its migrations, the cache, the release, who is told and who can see the pages |
-| `errors:resolve 12 14`, `errors:ignore 12`, `errors:reopen 12` | Change errors' status |
+| `errors:resolve 12 14`, `errors:ignore 12`, `errors:reopen 12` | Change errors' status; `errors:resolve --next` resolves in the next release |
+| `errors:merge 12 14 15` | Merges 14 and 15 into 12 |
+| `errors:summary` | Sends the [summary](#weekly-summary) of the last days; `--days=`, `--print` |
 | `errors:test` | Reports a test error through Laravel and checks it was recorded |
 | `errors:prune` | Deletes old occurrences and errors. Scheduled daily |
 | `errors:import` | Brings in errors from a table of your own. [See below](#importing-errors-you-already-have) |
@@ -259,6 +305,9 @@ php artisan vendor:publish --tag=errors-config
 |---|---|---|
 | `ERRORS_ENABLED` | `true` | Record errors |
 | `ERRORS_NOTIFY_MAIL` | | Addresses for new and returning errors, comma-separated |
+| `ERRORS_SLACK_WEBHOOK`, `ERRORS_DISCORD_WEBHOOK` | | [Slack and Discord](#notifications) |
+| `ERRORS_WEBHOOK_URL`, `ERRORS_WEBHOOK_SECRET` | | A signed JSON webhook of your own |
+| `ERRORS_WEEKLY_SUMMARY` | `false` | The [weekly summary](#weekly-summary) |
 | `ERRORS_DB_CONNECTION` | the default | The connection for the error tables |
 | `ERRORS_RELEASE` | the git commit | The release each error is tagged with |
 | `ERRORS_RATE_LIMIT` | `300` | Writes a minute, at most |
@@ -269,7 +318,7 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_EDITOR`, `ERRORS_EDITOR_PATH` | `app.editor` | [Links to your editor](#links-to-your-editor-and-your-code) |
 | `ERRORS_REPOSITORY`, `ERRORS_SOURCE_URL` | | Links to your code, and Create issue |
 
-In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
+In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, [alert rules](#alert-rules), and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
 
 ## For developers
 
@@ -280,7 +329,7 @@ use Ruvelo\Errors\Facades\Errors;
 
 Errors::record($e);              // a caught exception you want recorded, without the rest of report()
 Errors::find(12);                // by id or fingerprint
-Errors::resolve($issue);         // also ignore(), reopen()
+Errors::resolve($issue);         // also resolveInNextRelease(), ignore(), reopen(), snooze(), assign(), comment(), merge()
 Errors::feed(limit: 50);         // what the JSON feed returns
 Errors::fingerprintUsing(fn (Throwable $e) => $e instanceof StripeException ? 'stripe' : null);
 ```
@@ -297,7 +346,7 @@ class PaymentFailed extends RuntimeException implements Fingerprinted
 }
 ```
 
-The models are `Ruvelo\Errors\Models\Issue` (`error_issues`) and `Occurrence` (`error_occurrences`); daily counts are in `error_counts`.
+The models are `Ruvelo\Errors\Models\Issue` (`error_issues`), `Occurrence` (`error_occurrences`) and `Activity` (`error_activity`); daily counts are in `error_counts`, tag counts in `error_tags`, merged fingerprints in `error_aliases`.
 
 ### Events
 
@@ -338,12 +387,13 @@ The package ships guidelines for [Laravel Boost](https://github.com/laravel/boos
 | Grouping, resolve, *Back again* | Yes | Yes | Yes | No | No |
 | Trace, request and context per occurrence | Last 20 per error | Yes | Yes | Every request | No |
 | Breadcrumbs, breakdown by tag, people hit | Yes | Yes | Partly | No | No |
-| Alerts | Mail, your users' channels | Many integrations | Yes | No | No |
+| Assign, snooze, resolve in next release, comments, merge | Yes | Yes | Partly | No | No |
+| Alerts | Mail, Slack, Discord, webhooks, your users' channels; thresholds and spikes | Many integrations | Yes | No | No |
 | Front-end errors, performance tracing | No | Yes | Performance | No | Slow requests, queries |
 | To set up | `composer require` | An account and a key | An account and an agent | `composer require` | `composer require` |
 | Cost | Free | Plans, some with a free tier | Plans, some with a free tier | Free | Free |
 
-If you need front-end errors, tracing across services or a team workflow, a service is the better fit. If you want to know what breaks in your Laravel app, in your app, this is enough, and it costs a migration.
+If you need front-end errors or tracing across services, a service is the better fit. If you want to know what breaks in your Laravel app, in your app, this is enough, and it costs a migration.
 
 ## Going to production
 

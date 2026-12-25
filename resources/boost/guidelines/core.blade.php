@@ -18,7 +18,9 @@ class PaymentFailed extends RuntimeException implements Fingerprinted
 </code-snippet>
 @endverbatim
 
-- Commands: `errors:list`, `errors:show {id}` (`--json` for the trace, request and causes), `errors:resolve {id}`, `errors:ignore {id}`, `errors:reopen {id}`, `errors:test`, `errors:doctor` (checks the setup).
+- Commands: `errors:list`, `errors:show {id}` (`--json` for the trace, request and causes), `errors:resolve {id}` (`--next`: in the next release), `errors:ignore {id}`, `errors:reopen {id}`, `errors:merge {into} {others*}`, `errors:summary`, `errors:test`, `errors:doctor` (checks the setup).
+- Workflow from code: `Errors::resolveInNextRelease($issue)`, `Errors::snooze($issue, until: now()->addDay())` or `times: 100`, `Errors::assign($issue, $user)`, `Errors::comment($issue, '...', by: $user)`, `Errors::merge($into, $other)`.
+- Alerts: `ERRORS_SLACK_WEBHOOK`, `ERRORS_DISCORD_WEBHOOK`, `ERRORS_WEBHOOK_URL` (+ `ERRORS_WEBHOOK_SECRET`), rules in `config('errors.alerts')` (`['occurrences' => 100, 'per' => 'hour']`, `['spike' => 5]`, `['users' => 50]`), `ERRORS_WEEKLY_SUMMARY=true`.
 - In tests: `Errors::assertRecorded(PaymentFailed::class)`, `Errors::assertNotRecorded(...)`, `Errors::assertNothingRecorded()`.
 - Put request-wide values in Laravel's `Context` (tenant, order id): they're saved with each error. Keys named like secrets are blanked. Keys listed in `config('errors.tags')` also become filterable tags.
 - Breadcrumbs (queries, logs, HTTP calls, jobs, mail) are kept automatically; add one with `Errors::breadcrumb('payment', 'Charging the card')`.

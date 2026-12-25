@@ -40,6 +40,9 @@ final class ShowCommand extends IssueCommand
                 'first_seen' => $issue->first_seen_at?->toIso8601String(),
                 'last_seen' => $issue->last_seen_at?->toIso8601String(),
                 'last_release' => $issue->last_release,
+                'assigned' => $issue->assigned_name,
+                'snoozed' => $issue->isSnoozed() ? $issue->snoozeText() : null,
+                'resolved_release' => $issue->resolved_release,
                 'url' => Errors::url($issue),
                 'latest' => $occurrence === null ? null : [
                     'at' => $occurrence->created_at?->toIso8601String(),
@@ -76,6 +79,14 @@ final class ShowCommand extends IssueCommand
         $this->components->twoColumnDetail('First seen', (string) $issue->first_seen_at?->toDateTimeString());
         $this->components->twoColumnDetail('Last seen', (string) $issue->last_seen_at?->toDateTimeString());
         $this->components->twoColumnDetail('Last release', $e($issue->last_release ?? '-'));
+
+        if ($issue->assigned_name !== null) {
+            $this->components->twoColumnDetail('Assigned to', $e($issue->assigned_name));
+        }
+
+        if ($issue->isSnoozed()) {
+            $this->components->twoColumnDetail('Snoozed', $e($issue->snoozeText()));
+        }
 
         if ($occurrence !== null) {
             $this->components->twoColumnDetail('Ran from', $e($occurrence->source ?? '-'));

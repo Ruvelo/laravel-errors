@@ -8,12 +8,15 @@ use Closure;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Ruvelo\Errors\Alerts\Hooks;
 use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Notifications\ErrorNotification;
 
 /**
- * Tells people about a new error or one that came back, at most once per
- * error per cooldown.
+ * Tells people about an error: a new one or one that came back (at most
+ * once per error per cooldown), one that woke from its snooze, or one an
+ * alert rule caught. By mail, to the app's users, and to Slack, Discord or
+ * a webhook when set.
  *
  * @internal
  */
@@ -21,6 +24,8 @@ final class Notifier
 {
     /** @var (Closure(Issue, string): iterable<object>)|null */
     private ?Closure $using = null;
+
+    public function __construct(private readonly Hooks $hooks) {}
 
     /**
      * @param  Closure(Issue, string): iterable<object>  $callback  The app's users to tell, for an issue and 'new' or 'regression'
@@ -31,22 +36,30 @@ final class Notifier
     }
 
     /**
-     * @param  'new'|'regression'  $kind
+     * @param  'new'|'regression'|'woke'|'alert'  $kind
+     * @param  string|null  $reason  For an alert: what it caught ("more than 100 times in an hour")
      */
-    public function notify(Issue $issue, string $kind): void
+    public function notify(Issue $issue, string $kind, ?string $reason = null): void
     {
         $mail = array_values(array_filter((array) config('errors.notifications.mail', []), fn ($address): bool => is_string($address) && $address !== ''));
         $users = $this->using === null ? [] : collect(($this->using)($issue, $kind))->filter(fn ($user): bool => is_object($user))->values()->all();
 
-        if ($mail === [] && $users === []) {
+        $hooks = $this->hooks->any();
+
+        if ($mail === [] && $users === [] && ! $hooks) {
             return;
         }
 
-        if (! $this->claim($issue)) {
+        // A woken error and an alert are news of their own; alerts are counted once by their rule.
+        if (in_array($kind, ['new', 'regression'], true) && ! $this->claim($issue)) {
             return;
         }
 
-        $notification = new ErrorNotification($issue, $kind);
+        if ($kind === 'woke') {
+            $this->claim($issue);
+        }
+
+        $notification = new ErrorNotification($issue, $kind, $reason);
 
         if ($mail !== []) {
             $route = new AnonymousNotifiable;
@@ -56,6 +69,10 @@ final class Notifier
 
         foreach ($users as $user) {
             Notification::send($user, $notification);
+        }
+
+        if ($hooks) {
+            $this->hooks->send($notification->title(), $notification->summary(), Errors::url($issue), $notification->payload());
         }
     }
 
