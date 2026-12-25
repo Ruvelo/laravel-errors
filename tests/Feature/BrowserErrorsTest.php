@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Ruvelo\Errors\Tests\Feature;
 
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -140,9 +141,18 @@ final class BrowserErrorsTest extends TestCase
     public function test_the_endpoint_takes_no_csrf_token(): void
     {
         $route = Route::getRoutes()->getByName('errors.browser');
-
         $this->assertNotNull($route);
-        $this->assertContains(ValidateCsrfToken::class, $route->excludedMiddleware());
         $this->assertContains('web', $route->middleware());
+
+        $csrf = array_filter(['Illuminate\\Foundation\\Http\\Middleware\\PreventRequestForgery', VerifyCsrfToken::class], class_exists(...));
+        $this->app->make(Kernel::class); // gives the router the web group
+        $run = $this->app->make('router')->gatherRouteMiddleware($route);
+        $this->assertNotSame([], array_filter($run, fn ($m): bool => is_string($m) && str_contains($m, 'StartSession')));
+
+        foreach ($run as $middleware) {
+            foreach ($csrf as $class) {
+                $this->assertFalse(is_string($middleware) && is_a(explode(':', $middleware)[0], $class, true), $middleware.' still runs');
+            }
+        }
     }
 }

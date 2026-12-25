@@ -35,13 +35,14 @@ That's all: every exception Laravel reports is now recorded, and you get an emai
 
 ### Why this one
 
-- **Nothing to run or pay for.** No service, agent, client key or JavaScript. The errors stay in your database, next to the data they're about.
+- **Nothing to run or pay for.** No service, agent, client key or JavaScript build. The errors stay in your database, next to the data they're about.
 - **Groups like you would.** By where the error went through *your* code, not by its line or Laravel's frames, so a deploy doesn't scatter one bug into ten.
 - **Shows what led to it.** Breadcrumbs (the queries, logs, HTTP calls and jobs just before), and a breakdown of each error by release, URL, browser and the people it hit.
 - **Tells you when a fix didn't hold.** A resolved error that comes back reopens as *Back again*, with the release it came back on, and you get an email.
 - **Safe by default.** Query errors keep their SQL without the bound values; tokens are blanked in URLs, headers, context and messages; no bodies unless you ask, never cookies.
 - **Never slows a request.** Written after the response, rate-limited, and it never throws.
 - **Works like a team tool.** Assign, snooze, resolve in the next release, comment, merge; alerts to Slack, Discord or a webhook when an error spikes.
+- **Beyond PHP's errors.** Opt-in: the scheduled tasks that were missed, fail or get stuck; your pages' JavaScript errors; and what people were doing, from a form on the 500 page.
 - **Small.** No dependencies beyond Laravel, a handful of tables, and it all reads in an afternoon.
 
 <p align="center">
@@ -208,6 +209,50 @@ ERRORS_WEEKLY_SUMMARY=true
 
 Every Monday at 8:00, to the same addresses and webhooks: how many occurrences, how many new errors, how many came back or were resolved, and the five most frequent. `php artisan errors:summary --days=30` sends one now; `--print` shows it in the console.
 
+## Cron monitors
+
+```
+ERRORS_CRONS=true
+```
+
+Every task of your schedule, watched: each run's outcome and how long it took, and when it's due next, at `/errors/crons`. You're told when a task:
+
+- is **missed**: it was due and hadn't started 5 minutes later (`grace_minutes`), because the server was down, the scheduler stopped or the task was turned off by mistake;
+- **fails** twice in a row (`failures`): an exception or a non-zero exit;
+- is **stuck**: still running after an hour (`stuck_minutes`);
+- and once it's **fine again**.
+
+Through the same channels as errors: mail, Slack, Discord, your webhook (`kind`: `cron.missed`, `cron.failed`, `cron.stuck`, `cron.recovered`). A task's exception is recorded as an error too, as before. It all comes from Laravel's own scheduler events, so there's nothing to add to the tasks and no new process. Missed tasks are noticed each time `schedule:run` runs, and the page says when it last did, so a crontab line that has gone missing is the first thing you see. A task no longer in the schedule leaves the page after 30 days.
+
+<p align="center">
+  <img src="art/crons.webp" alt="The crons page: each scheduled task with its last 30 runs as green and red marks, how long it took and when it's due next" width="820">
+</p>
+
+## Browser errors
+
+```
+ERRORS_BROWSER=true
+```
+
+```blade
+<head>
+    @errorsBrowser
+    …
+</head>
+```
+
+The JavaScript errors of your pages, in the same list as the app's: each uncaught error and unhandled promise rejection, with its stack trace (from Chrome, Firefox and Safari), the page it happened on, the browser and the signed-in user. A *Browser* badge tells them apart. The script is about 1 KB, inline (with your [CSP nonce](https://laravel.com/docs/vite#content-security-policy-csp-nonce) when Vite has one), with nothing to build or install, and sends at most 10 errors a page, by `sendBeacon`, so it never slows the page.
+
+They're grouped by the error's type, its message and your file, without the hash a build gives it, so `app-BxK3d9aF.js` is still `app.js` after a deploy. The endpoint only hears your own site's pages, 16 KB at most, 10 a minute from one address (`per_minute`). Extensions, bots, `Script error.` (another site's script the browser won't describe) and `ResizeObserver` warnings are left out. To leave out more, add strings to `browser.ignore`; to keep only a share of pages, set `browser.sample` (`0.25` is one page in four).
+
+## Feedback on the error page
+
+```
+ERRORS_FEEDBACK=true
+```
+
+When something breaks, the 500 page asks what the person was doing, with their name and email if they want to give them. What they write shows on the error it's about, and goes to your channels at most once an hour per error, by mail with *Reply-To* set to them. The form is added to Laravel's 500 page, or to yours, before `</body>`; it's left out with `APP_DEBUG` on. To place it yourself, put `@errorsFeedback` in `resources/views/errors/500.blade.php` and set `feedback.inject` to `false`. For a form of your own, post `token` (from `Errors::lastEventToken()`), `comments`, `name` and `email` to `/errors/feedback`. A token is good once, for a day, and only for the error that page showed.
+
 ## Who can see the pages
 
 The pages are at `/errors` and, as with Telescope and Horizon, only in the `local` environment until you say otherwise. Define the `viewErrors` gate, in a service provider's `boot()`:
@@ -308,6 +353,9 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_SLACK_WEBHOOK`, `ERRORS_DISCORD_WEBHOOK` | | [Slack and Discord](#notifications) |
 | `ERRORS_WEBHOOK_URL`, `ERRORS_WEBHOOK_SECRET` | | A signed JSON webhook of your own |
 | `ERRORS_WEEKLY_SUMMARY` | `false` | The [weekly summary](#weekly-summary) |
+| `ERRORS_CRONS` | `false` | [Cron monitors](#cron-monitors) |
+| `ERRORS_BROWSER` | `false` | [Browser errors](#browser-errors) |
+| `ERRORS_FEEDBACK` | `false` | [Feedback on the error page](#feedback-on-the-error-page) |
 | `ERRORS_DB_CONNECTION` | the default | The connection for the error tables |
 | `ERRORS_RELEASE` | the git commit | The release each error is tagged with |
 | `ERRORS_RATE_LIMIT` | `300` | Writes a minute, at most |
@@ -318,7 +366,7 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_EDITOR`, `ERRORS_EDITOR_PATH` | `app.editor` | [Links to your editor](#links-to-your-editor-and-your-code) |
 | `ERRORS_REPOSITORY`, `ERRORS_SOURCE_URL` | | Links to your code, and Create issue |
 
-In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, [alert rules](#alert-rules), and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
+In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, [alert rules](#alert-rules), the crons' grace, failures and stuck times, the browser errors' sample, rate and ignore list, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
 
 ## For developers
 
@@ -331,6 +379,7 @@ Errors::record($e);              // a caught exception you want recorded, withou
 Errors::find(12);                // by id or fingerprint
 Errors::resolve($issue);         // also resolveInNextRelease(), ignore(), reopen(), snooze(), assign(), comment(), merge()
 Errors::feed(limit: 50);         // what the JSON feed returns
+Errors::lastEventToken();        // for your own 500 page's feedback form
 Errors::fingerprintUsing(fn (Throwable $e) => $e instanceof StripeException ? 'stripe' : null);
 ```
 
@@ -346,7 +395,7 @@ class PaymentFailed extends RuntimeException implements Fingerprinted
 }
 ```
 
-The models are `Ruvelo\Errors\Models\Issue` (`error_issues`), `Occurrence` (`error_occurrences`) and `Activity` (`error_activity`); daily counts are in `error_counts`, tag counts in `error_tags`, merged fingerprints in `error_aliases`.
+The models are `Ruvelo\Errors\Models\Issue` (`error_issues`), `Occurrence` (`error_occurrences`), `Activity` (`error_activity`), `Monitor` (`error_monitors`) and `Feedback` (`error_feedback`); daily counts are in `error_counts`, tag counts in `error_tags`, merged fingerprints in `error_aliases`.
 
 ### Events
 
@@ -389,11 +438,14 @@ The package ships guidelines for [Laravel Boost](https://github.com/laravel/boos
 | Breadcrumbs, breakdown by tag, people hit | Yes | Yes | Partly | No | No |
 | Assign, snooze, resolve in next release, comments, merge | Yes | Yes | Partly | No | No |
 | Alerts | Mail, Slack, Discord, webhooks, your users' channels; thresholds and spikes | Many integrations | Yes | No | No |
-| Front-end errors, performance tracing | No | Yes | Performance | No | Slow requests, queries |
+| Cron monitors: missed, failing, stuck | Yes | Sentry | Scheduled tasks | No | No |
+| Browser JavaScript errors | Yes | Yes | No | No | No |
+| Feedback from the error page | Yes | Sentry | No | No | No |
+| Performance tracing, session replay | No | Yes | Performance | No | Slow requests, queries |
 | To set up | `composer require` | An account and a key | An account and an agent | `composer require` | `composer require` |
 | Cost | Free | Plans, some with a free tier | Plans, some with a free tier | Free | Free |
 
-If you need front-end errors or tracing across services, a service is the better fit. If you want to know what breaks in your Laravel app, in your app, this is enough, and it costs a migration.
+If you need performance tracing, session replay or tracing across services, a service is the better fit. If you want to know what breaks in your Laravel app, in your app, this is enough, and it costs a migration.
 
 ## Going to production
 

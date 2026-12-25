@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
+Run `php artisan migrate`: one migration (an `error_monitors` and an `error_feedback` table). Everything new is off until you turn it on.
+
+### Added
+
+- **Cron monitors** (`ERRORS_CRONS`): every scheduled task's runs, outcome and length at `/errors/crons`, with the scheduler's last run. Alerts when a task is missed, fails twice in a row or is stuck, and when it's fine again, through the usual channels (`cron.*` webhooks). `errors:doctor` says when the scheduler last ran.
+- **Browser errors** (`ERRORS_BROWSER`): `@errorsBrowser` adds a 1 KB inline script that sends uncaught JavaScript errors and unhandled rejections, with their stack traces, to the same list, marked *Browser*. Grouped across builds; same-site only, rate-limited, sampled if you like; extensions, bots and cross-origin noise left out.
+- **Feedback** (`ERRORS_FEEDBACK`): a form on the 500 page (or `@errorsFeedback` in yours) asks what the person was doing; it shows on the error and is sent on once an hour per error. `Errors::lastEventToken()` for a form of your own.
+
 ## [1.3.0] - 2026-12-25
 
 Run `php artisan migrate`: one migration (five columns on errors, an `error_activity` and an `error_aliases` table). Until it has run, everything works as in 1.2.
@@ -118,7 +128,8 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.1.0...v1.2.0

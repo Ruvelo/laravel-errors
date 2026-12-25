@@ -57,6 +57,17 @@ class ErrorsServiceProvider extends ServiceProvider
     /** Bound when the app hasn't defined viewErrors and the package's local-only gate stands in. */
     public const DEFAULT_GATE = 'ruvelo-errors.default-gate';
 
+    /**
+     * The web group's CSRF check, by its names across Laravel versions: the
+     * public endpoints are sealed otherwise (a same-site Origin, a token).
+     * Its subclasses go with it, App\\Http\\Middleware\\VerifyCsrfToken too.
+     */
+    private const CSRF = [
+        'Illuminate\\Foundation\\Http\\Middleware\\PreventRequestForgery',
+        'Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken',
+        'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken',
+    ];
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/errors.php', 'errors');
@@ -353,14 +364,14 @@ class ErrorsServiceProvider extends ServiceProvider
 
         if (config('errors.browser.enabled')) {
             Route::middleware(array_values((array) config('errors.browser.middleware', ['web'])))
-                ->withoutMiddleware(['Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken', 'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken', 'App\\Http\\Middleware\\VerifyCsrfToken'])
+                ->withoutMiddleware(self::CSRF)
                 ->post(trim((string) config('errors.browser.path', 'errors/browser'), '/'), [BrowserController::class, 'store'])
                 ->name('errors.browser');
         }
 
         if (config('errors.feedback.enabled')) {
             Route::middleware(array_values((array) config('errors.feedback.middleware', ['web'])))
-                ->withoutMiddleware(['Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken', 'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken', 'App\\Http\\Middleware\\VerifyCsrfToken'])
+                ->withoutMiddleware(self::CSRF)
                 ->post(trim((string) config('errors.feedback.path', 'errors/feedback'), '/'), [FeedbackController::class, 'store'])
                 ->name('errors.feedback');
         }

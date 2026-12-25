@@ -113,6 +113,7 @@
 
         <h2>Stack trace</h2>
         @php($frames = $occurrence->trace ?? [])
+        @if ($frames === [])<p class="muted">None was sent{{ $issue->isBrowser() ? ': a rejection with something other than an Error has no stack' : '' }}.</p>@endif
         @php($groups = [])
         @foreach ($frames as $frame)
             @php($last = array_key_last($groups))
