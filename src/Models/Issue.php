@@ -26,6 +26,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $notified_at
  * @property int $users People it hit, when signed in (from 1.2)
  * @property string|null $last_release
+ * @property string|null $assigned_to The app's user id it's assigned to (from 1.3)
+ * @property string|null $assigned_name
+ * @property Carbon|null $snoozed_until Snoozed until then (from 1.3)
+ * @property int|null $snooze_left Snoozed for this many more occurrences (from 1.3)
+ * @property string|null $resolved_release Resolved in the release after this one: occurrences on it don't reopen it (from 1.3)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -52,6 +57,8 @@ class Issue extends Model
         'regressed_at' => 'datetime',
         'notified_at' => 'datetime',
         'users' => 'integer',
+        'snoozed_until' => 'datetime',
+        'snooze_left' => 'integer',
     ];
 
     public function getConnectionName(): ?string
@@ -100,6 +107,28 @@ class Issue extends Model
 
             return array_map(fn (array $value): array => $value + ['share' => round($value['count'] / $total * 100, 1)], array_slice($values, 0, $top));
         }, $groups);
+    }
+
+    /** @return HasMany<Activity, $this> */
+    public function activity(): HasMany
+    {
+        return $this->hasMany(Activity::class, 'issue_id');
+    }
+
+    /** Open, but snoozed: for a while, or for a number of occurrences. */
+    public function isSnoozed(): bool
+    {
+        return $this->isOpen() && (($this->snoozed_until !== null && $this->snoozed_until->isFuture()) || ($this->snooze_left ?? 0) > 0);
+    }
+
+    /** "for 24 hours", "until it happens 100 more times", as the page says it. */
+    public function snoozeText(): string
+    {
+        if (($this->snooze_left ?? 0) > 0) {
+            return 'until it happens '.number_format((int) $this->snooze_left).' more '.($this->snooze_left === 1 ? 'time' : 'times');
+        }
+
+        return $this->snoozed_until === null ? '' : 'until '.$this->snoozed_until->toDayDateTimeString();
     }
 
     /** The class without its namespace: QueryException. */

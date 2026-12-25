@@ -11,6 +11,7 @@ use PHPUnit\Framework\Assert as PHPUnit;
 use Ruvelo\Errors\Capture\Breadcrumbs;
 use Ruvelo\Errors\Capture\Fingerprint;
 use Ruvelo\Errors\Capture\Recorder;
+use Ruvelo\Errors\Models\Activity;
 use Ruvelo\Errors\Models\Issue;
 use Throwable;
 
@@ -23,6 +24,7 @@ class Errors
         private readonly Recorder $recorder,
         private readonly Notifier $notifier,
         private readonly Writer $writer,
+        private readonly Workflow $workflow,
     ) {}
 
     /**
@@ -83,36 +85,60 @@ class Errors
             : $query->where('fingerprint', $issue)->first();
     }
 
-    public function resolve(Issue $issue): Issue
+    /** $by: who did it, for the error's activity. */
+    public function resolve(Issue $issue, ?object $by = null): Issue
     {
-        return $this->status($issue, Issue::RESOLVED);
+        return $this->workflow->status($issue, Issue::RESOLVED, $by);
     }
 
-    public function ignore(Issue $issue): Issue
+    /**
+     * Resolved, but occurrences on the release running now don't reopen
+     * it: the fix ships with the next one.
+     */
+    public function resolveInNextRelease(Issue $issue, ?object $by = null): Issue
     {
-        return $this->status($issue, Issue::IGNORED);
+        return $this->workflow->status($issue, Issue::RESOLVED, $by, inNextRelease: true);
     }
 
-    public function reopen(Issue $issue): Issue
+    public function ignore(Issue $issue, ?object $by = null): Issue
     {
-        return $this->status($issue, Issue::OPEN);
+        return $this->workflow->status($issue, Issue::IGNORED, $by);
     }
 
-    public function status(Issue $issue, string $status): Issue
+    public function reopen(Issue $issue, ?object $by = null): Issue
     {
-        if (! in_array($status, Issue::STATUSES, true)) {
-            throw new \InvalidArgumentException("Unknown error status [{$status}].");
-        }
+        return $this->workflow->status($issue, Issue::OPEN, $by);
+    }
 
-        $issue->forceFill([
-            'status' => $status,
-            'resolved_at' => $status === Issue::RESOLVED ? Carbon::now() : null,
-            'regressed_at' => $status === Issue::OPEN ? $issue->regressed_at : null,
-            // Coming back after being resolved is news, even within the cooldown.
-            'notified_at' => $status === Issue::RESOLVED ? null : $issue->notified_at,
-        ])->save();
+    public function status(Issue $issue, string $status, ?object $by = null): Issue
+    {
+        return $this->workflow->status($issue, $status, $by);
+    }
 
-        return $issue;
+    /** To one of the app's users, or to no one with null. */
+    public function assign(Issue $issue, ?object $user, ?object $by = null): Issue
+    {
+        return $this->workflow->assign($issue, $user, $by);
+    }
+
+    /**
+     * Quiet until a moment, or for a number of occurrences: then it opens
+     * again, and notifies.
+     */
+    public function snooze(Issue $issue, ?Carbon $until = null, ?int $times = null, ?object $by = null): Issue
+    {
+        return $this->workflow->snooze($issue, $until, $times, $by);
+    }
+
+    public function comment(Issue $issue, string $body, ?object $by = null): ?Activity
+    {
+        return $this->workflow->comment($issue, $body, $by);
+    }
+
+    /** Moves the others into $into; errors like them are counted there from now on. */
+    public function merge(Issue $into, Issue ...$others): Issue
+    {
+        return $this->workflow->merge($into, ...$others);
     }
 
     /**
