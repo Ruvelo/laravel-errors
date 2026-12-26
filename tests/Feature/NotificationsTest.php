@@ -151,6 +151,7 @@ final class NotificationsTest extends TestCase
         $this->assertInstanceOf(QueuedErrorNotification::class, $job->notification);
         $this->assertTrue($job->notification->issue->is($this->onlyIssue()));
         $this->assertSame('New error in Shop: RuntimeException', $job->notification->title());
+        $this->assertSame(ErrorNotification::class, $job->notification->databaseType(new AnonymousNotifiable));
     }
 
     public function test_a_failing_mailer_does_not_break_recording(): void

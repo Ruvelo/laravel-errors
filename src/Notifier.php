@@ -107,7 +107,7 @@ final class Notifier
      *
      * @param  'new'|'regression'|'woke'|'alert'  $kind
      */
-    private function notification(Issue $issue, string $kind, ?string $reason): ErrorNotification
+    private function notification(Issue $issue, string $kind, ?string $reason): ErrorNotification|QueuedErrorNotification
     {
         $queue = config('errors.notifications.queue');
 

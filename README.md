@@ -189,7 +189,7 @@ Errors::notifyUsing(fn ($issue, string $kind) => User::where('is_admin', true)->
 
 They get it on `errors.notifications.channels`: `mail` by default, `database` too if you add it. With [Ruvelo Inbox](https://github.com/Ruvelo/laravel-inbox) installed and `database` among the channels, it shows in their inbox and bell and respects their preferences, with nothing else to set up. To do something else, listen for [the events](#events).
 
-Mail and users' notifications are sent as the error happens, by default. To leave that to a queue worker, set `ERRORS_NOTIFY_QUEUE=true` (the default queue) or a queue's name (`ERRORS_NOTIFY_QUEUE=alerts`); the notification is then a `Ruvelo\Errors\Notifications\QueuedErrorNotification`, which extends `ErrorNotification`. Slack, Discord and webhooks are still one short POST each, at once.
+Mail and users' notifications are sent as the error happens, by default. To leave that to a queue worker, set `ERRORS_NOTIFY_QUEUE=true` (the default queue) or a queue's name (`ERRORS_NOTIFY_QUEUE=alerts`); the notification is then a `Ruvelo\Errors\Notifications\QueuedErrorNotification`, which says the same and is stored (and filtered by inbox preferences) as an `ErrorNotification`. Slack, Discord and webhooks are still one short POST each, at once.
 
 ### Alert rules
 
