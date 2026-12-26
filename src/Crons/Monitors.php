@@ -9,6 +9,10 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 use Ruvelo\Errors\Capture\Text;
+use Ruvelo\Errors\Events\MonitorFailed;
+use Ruvelo\Errors\Events\MonitorMissed;
+use Ruvelo\Errors\Events\MonitorRecovered;
+use Ruvelo\Errors\Events\MonitorStuck;
 use Ruvelo\Errors\Models\Monitor;
 use Ruvelo\Errors\Notifications\MonitorNotification;
 use Ruvelo\Errors\Notifier;
@@ -98,6 +102,7 @@ final class Monitors
             if ($monitor->status === 'running' && $started !== null && $started->lt($now->copy()->subMinutes($stuckAfter))) {
                 if ($monitor->alerted !== 'stuck') {
                     $monitor->forceFill(['status' => 'stuck', 'alerted' => 'stuck'])->save();
+                    event(new MonitorStuck($monitor));
                     $this->alert($monitor, 'stuck', 'started '.$started->diffForHumans().' and hasn’t finished');
                 }
 
@@ -119,6 +124,7 @@ final class Monitors
 
                 if ($monitor->alerted !== 'missed') {
                     $monitor->forceFill(['alerted' => 'missed'])->save();
+                    event(new MonitorMissed($monitor, $due));
                     $this->alert($monitor, 'missed', 'was due '.$due->toDayDateTimeString().' and didn’t start');
                 }
             }
@@ -144,9 +150,11 @@ final class Monitors
 
         if ($status === 'failed' && $failures >= $after && $alerted !== 'failed') {
             $monitor->forceFill(['alerted' => 'failed'])->save();
+            event(new MonitorFailed($monitor, $failures));
             $this->alert($monitor, 'failed', 'failed '.$failures.' times in a row');
         } elseif ($status === 'ok' && $alerted !== null) {
             $monitor->forceFill(['alerted' => null])->save();
+            event(new MonitorRecovered($monitor));
             $this->alert($monitor, 'recovered', 'ran fine again'.($ms === null ? '' : ', in '.Monitor::duration($ms)));
         } else {
             $monitor->save();

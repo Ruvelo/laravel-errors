@@ -26,5 +26,5 @@ class PaymentFailed extends RuntimeException implements Fingerprinted
 - Put request-wide values in Laravel's `Context` (tenant, order id): they're saved with each error. Keys named like secrets are blanked. Keys listed in `config('errors.tags')` also become filterable tags.
 - Breadcrumbs (queries, logs, HTTP calls, jobs, mail) are kept automatically; add one with `Errors::breadcrumb('payment', 'Charging the card')`.
 - `ERRORS_LOG_LEVEL=error` records `Log::error()` messages without an exception as errors; `errors.request.body` keeps redacted request bodies (off by default).
-- Models: `Ruvelo\Errors\Models\Issue` (status open, resolved or ignored), `Occurrence`, `Monitor` (scheduled tasks) and `Feedback`. Events: `IssueCreated`, `IssueRegressed`.
+- Models: `Ruvelo\Errors\Models\Issue` (status open, resolved or ignored), `Occurrence`, `Monitor` (scheduled tasks) and `Feedback`. Events: `IssueCreated`, `IssueRegressed`, `IssueWoke`, `IssueResolved`, `IssueIgnored`, `IssueReopened`, `IssueAssigned`, `IssueSnoozed`, `MonitorMissed`, `MonitorFailed`, `MonitorStuck`, `MonitorRecovered`.
 - `ERRORS_NOTIFY_MAIL` for email alerts; `ERRORS_ENABLED=false` turns recording off.

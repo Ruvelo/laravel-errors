@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Notification;
 use Ruvelo\Errors\Alerts\Hooks;
 use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Notifications\ErrorNotification;
+use Ruvelo\Errors\Notifications\QueuedErrorNotification;
 
 /**
  * Tells people about an error: a new one or one that came back (at most
@@ -60,7 +61,7 @@ final class Notifier
             $this->claim($issue);
         }
 
-        $notification = new ErrorNotification($issue, $kind, $reason);
+        $notification = $this->notification($issue, $kind, $reason);
 
         if ($mail !== []) {
             $route = new AnonymousNotifiable;
@@ -98,6 +99,25 @@ final class Notifier
         }
 
         return $mail !== [] || $hooks;
+    }
+
+    /**
+     * Sent now, or by a queue worker with errors.notifications.queue: true
+     * for the default queue, or a queue's name.
+     *
+     * @param  'new'|'regression'|'woke'|'alert'  $kind
+     */
+    private function notification(Issue $issue, string $kind, ?string $reason): ErrorNotification
+    {
+        $queue = config('errors.notifications.queue');
+
+        if ($queue === null || $queue === false || $queue === '') {
+            return new ErrorNotification($issue, $kind, $reason);
+        }
+
+        $notification = new QueuedErrorNotification($issue, $kind, $reason);
+
+        return is_string($queue) ? $notification->onQueue($queue) : $notification;
     }
 
     /** Marks the issue as notified, unless it was within the cooldown. */

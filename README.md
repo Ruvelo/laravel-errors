@@ -18,6 +18,8 @@
 
 **Error tracking inside your Laravel app.** Production errors, grouped by where they come from in your code, with the stack trace, the request and the release they happened on. Resolve one and you hear about it if it comes back. It all lives in your own database: no service to sign up for, no client keys, no JavaScript build, and nothing new in `bootstrap/app.php`.
 
+Built to [the Ruvelo Five](https://ruvelo.github.io/#five): compact, correct, clear, complete, customisable.
+
 ```
 composer require ruvelo/laravel-errors
 php artisan migrate
@@ -185,7 +187,9 @@ use Ruvelo\Errors\Facades\Errors;
 Errors::notifyUsing(fn ($issue, string $kind) => User::where('is_admin', true)->get());
 ```
 
-They get it on `errors.notifications.channels`: `mail` by default, `database` too if you add it. With [Ruvelo Inbox](https://github.com/Ruvelo/laravel-inbox) installed and `database` among the channels, it shows in their inbox and bell and respects their preferences, with nothing else to set up. To do something else, listen for `IssueCreated` and `IssueRegressed`.
+They get it on `errors.notifications.channels`: `mail` by default, `database` too if you add it. With [Ruvelo Inbox](https://github.com/Ruvelo/laravel-inbox) installed and `database` among the channels, it shows in their inbox and bell and respects their preferences, with nothing else to set up. To do something else, listen for [the events](#events).
+
+Mail and users' notifications are sent as the error happens, by default. To leave that to a queue worker, set `ERRORS_NOTIFY_QUEUE=true` (the default queue) or a queue's name (`ERRORS_NOTIFY_QUEUE=alerts`); the notification is then a `Ruvelo\Errors\Notifications\QueuedErrorNotification`, which extends `ErrorNotification`. Slack, Discord and webhooks are still one short POST each, at once.
 
 ### Alert rules
 
@@ -350,6 +354,7 @@ php artisan vendor:publish --tag=errors-config
 |---|---|---|
 | `ERRORS_ENABLED` | `true` | Record errors |
 | `ERRORS_NOTIFY_MAIL` | | Addresses for new and returning errors, comma-separated |
+| `ERRORS_NOTIFY_QUEUE` | | `true` or a queue's name to [queue the notifications](#notifications) |
 | `ERRORS_SLACK_WEBHOOK`, `ERRORS_DISCORD_WEBHOOK` | | [Slack and Discord](#notifications) |
 | `ERRORS_WEBHOOK_URL`, `ERRORS_WEBHOOK_SECRET` | | A signed JSON webhook of your own |
 | `ERRORS_WEEKLY_SUMMARY` | `false` | The [weekly summary](#weekly-summary) |
@@ -367,6 +372,16 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_REPOSITORY`, `ERRORS_SOURCE_URL` | | Links to your code, and Create issue |
 
 In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, [alert rules](#alert-rules), the crons' grace, failures and stuck times, the browser errors' sample, rate and ignore list, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
+
+### Translations
+
+The pages follow the app's locale. They ship in English; to translate them or change a word, publish the strings to `lang/vendor/ruvelo-errors/{locale}/dashboard.php`:
+
+```
+php artisan vendor:publish --tag=errors-lang
+```
+
+The feedback form on the error page uses plain `__()` strings, so it's translated by your `lang/{locale}.json`. With a [Content Security Policy](https://laravel.com/docs/vite#content-security-policy-csp-nonce), the pages' inline style and scripts carry `Vite::cspNonce()`, and there are no inline `style` or `on…` attributes.
 
 ## For developers
 
@@ -403,8 +418,18 @@ The models are `Ruvelo\Errors\Models\Issue` (`error_issues`), `Occurrence` (`err
 |---|---|
 | `Ruvelo\Errors\Events\IssueCreated` | An error is seen for the first time |
 | `Ruvelo\Errors\Events\IssueRegressed` | A resolved error happens again, and is open once more |
+| `Ruvelo\Errors\Events\IssueWoke` | A snoozed error happens after its snooze ran out |
+| `Ruvelo\Errors\Events\IssueResolved` | An error is resolved (`$release` is set when resolved in the release after it) |
+| `Ruvelo\Errors\Events\IssueIgnored` | An error is ignored |
+| `Ruvelo\Errors\Events\IssueReopened` | An error is reopened by hand |
+| `Ruvelo\Errors\Events\IssueAssigned` | An error is assigned (`$assignee`), or unassigned (`$assignee` is null) |
+| `Ruvelo\Errors\Events\IssueSnoozed` | An error is snoozed |
+| `Ruvelo\Errors\Events\MonitorMissed` | A scheduled task was due and didn't start (`$due`) |
+| `Ruvelo\Errors\Events\MonitorFailed` | A scheduled task failed `crons.failures` times in a row (`$failures`) |
+| `Ruvelo\Errors\Events\MonitorStuck` | A scheduled task has run past `crons.stuck_minutes` |
+| `Ruvelo\Errors\Events\MonitorRecovered` | A missed, failing or stuck task ran fine again |
 
-Both carry `$issue`.
+The issue events carry `$issue`, and those from someone's action `$by` (the user, or null from code and the console); the monitor events carry `$monitor`. Monitor events fire with their alert: once, until the task is fine again.
 
 ### In your tests
 

@@ -48,17 +48,19 @@ class Activity extends Model
     /** "Resolved in the next release", "Assigned to Ana", as the page shows it. */
     public function describe(): string
     {
+        $t = fn (string $key, array $replace = []): string => (string) __('ruvelo-errors::dashboard.log.'.$key, $replace);
+
         return match ($this->type) {
-            'resolved' => $this->body === null ? 'Resolved' : 'Resolved, in the release after '.$this->body,
-            'ignored' => 'Ignored',
-            'reopened' => 'Reopened',
-            'regressed' => 'Came back'.($this->body === null ? '' : ' on release '.$this->body),
-            'assigned' => 'Assigned to '.($this->body ?? 'someone'),
-            'unassigned' => 'Unassigned',
-            'snoozed' => 'Snoozed '.($this->body ?? ''),
-            'woke' => 'Woke from its snooze: '.($this->body ?? 'it happened again'),
-            'merged' => 'Merged in '.($this->body ?? 'another error'),
-            'alert' => 'Alert: '.($this->body ?? ''),
+            'resolved' => $this->body === null ? $t('resolved') : $t('resolved_after', ['release' => $this->body]),
+            'ignored' => $t('ignored'),
+            'reopened' => $t('reopened'),
+            'regressed' => $this->body === null ? $t('regressed') : $t('regressed_on', ['release' => $this->body]),
+            'assigned' => $t('assigned', ['name' => $this->body ?? $t('someone')]),
+            'unassigned' => $t('unassigned'),
+            'snoozed' => $t('snoozed', ['when' => $this->body ?? '']),
+            'woke' => $t('woke', ['reason' => $this->body ?? $t('happened_again')]),
+            'merged' => $t('merged', ['what' => $this->body ?? $t('another_error')]),
+            'alert' => $t('alert', ['what' => $this->body ?? '']),
             default => (string) $this->body,
         };
     }

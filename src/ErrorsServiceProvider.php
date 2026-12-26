@@ -93,6 +93,7 @@ class ErrorsServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'ruvelo-errors');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'ruvelo-errors');
 
         $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
             if (method_exists($handler, 'reportable')) {
@@ -128,6 +129,7 @@ class ErrorsServiceProvider extends ServiceProvider
 
             $this->publishes([__DIR__.'/../config/errors.php' => $this->app->configPath('errors.php')], 'errors-config');
             $this->publishes([__DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/ruvelo-errors')], 'errors-views');
+            $this->publishes([__DIR__.'/../lang' => $this->app->langPath('vendor/ruvelo-errors')], 'errors-lang');
 
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 if (config('errors.prune.schedule', true)) {

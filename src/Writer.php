@@ -14,13 +14,15 @@ use Ruvelo\Errors\Alerts\Rules;
 use Ruvelo\Errors\Capture\Report;
 use Ruvelo\Errors\Events\IssueCreated;
 use Ruvelo\Errors\Events\IssueRegressed;
+use Ruvelo\Errors\Events\IssueWoke;
 use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Models\Occurrence;
 use Throwable;
 
 /**
  * Writes a Report: the issue's counts, its day's count, and the occurrence.
- * A new issue, or a resolved one coming back, fires an event and notifies.
+ * A new issue, a resolved one coming back or a snoozed one waking fires an
+ * event and notifies.
  *
  * @internal
  */
@@ -76,6 +78,7 @@ final class Writer
                 $this->events->dispatch(new IssueRegressed($issue));
                 $this->notifier->notify($issue, 'regression');
             } elseif ($change === 'woke') {
+                $this->events->dispatch(new IssueWoke($issue));
                 $this->notifier->notify($issue, 'woke');
             }
 

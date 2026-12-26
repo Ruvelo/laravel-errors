@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+Nothing to migrate, nothing changes until you use it.
+
+### Added
+
+- **Events** for working on errors and for cron monitors: `IssueResolved`, `IssueIgnored`, `IssueReopened`, `IssueAssigned`, `IssueSnoozed`, `IssueWoke`, `MonitorMissed`, `MonitorFailed`, `MonitorStuck` and `MonitorRecovered`, beside `IssueCreated` and `IssueRegressed`.
+- **Queued notifications**, opt-in: `notifications.queue` (`ERRORS_NOTIFY_QUEUE`) set to `true` or a queue's name sends mail and users' notifications from a queue worker. Null, the default, sends them at once as before.
+- **Translations**: every string of the pages, their notices and the activity log goes through `ruvelo-errors::dashboard`; `php artisan vendor:publish --tag=errors-lang` to translate them. English is unchanged.
+
+### Fixed
+
+- With a Content Security Policy, the pages' inline `<style>` now carries `Vite::cspNonce()` like their script did, and the trend bars, breakdown bars and filter selects no longer use inline `style` and `onchange` attributes, which a nonce can't allow. The feedback page's styles moved into a nonced `<style>` too. Without a nonce, the pages look and work the same.
+
 ## [1.4.0] - 2026-12-25
 
 Run `php artisan migrate`: one migration (an `error_monitors` and an `error_feedback` table). Everything new is off until you turn it on.
@@ -128,7 +142,8 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.0...v1.2.1
