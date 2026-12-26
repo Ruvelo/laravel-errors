@@ -7,10 +7,14 @@ namespace Ruvelo\Errors\Tests\Feature;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Ruvelo\Errors\Facades\Errors;
 use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Notifications\ErrorNotification;
+use Ruvelo\Errors\Notifications\QueuedErrorNotification;
 use Ruvelo\Errors\Tests\Fixtures\Failures;
 use Ruvelo\Errors\Tests\TestCase;
 
@@ -113,6 +117,41 @@ final class NotificationsTest extends TestCase
 
             return $channels === ['database'] && $data['title'] === 'New error in Shop: RuntimeException' && $data['body'] === 'Card declined' && $data['kind'] === 'new';
         });
+    }
+
+    public function test_by_default_the_notification_is_sent_at_once(): void
+    {
+        Queue::fake();
+        config(['errors.notifications.mail' => ['ops@shop.test']]);
+
+        $this->reportNow(Failures::refund());
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_with_a_queue_name_it_is_queued_there(): void
+    {
+        Queue::fake();
+        config(['errors.notifications.mail' => ['ops@shop.test'], 'errors.notifications.queue' => 'alerts']);
+
+        $this->reportNow(Failures::refund());
+
+        Queue::assertPushedOn('alerts', SendQueuedNotifications::class, fn (SendQueuedNotifications $job): bool => $job->notification instanceof QueuedErrorNotification
+            && $job->notification->kind === 'new');
+    }
+
+    public function test_queued_it_survives_the_trip_through_the_queue(): void
+    {
+        Mail::fake();
+        config(['errors.notifications.mail' => ['ops@shop.test'], 'errors.notifications.queue' => true, 'queue.default' => 'sync']);
+
+        $this->reportNow(Failures::refund());
+
+        $job = unserialize(serialize(new SendQueuedNotifications([(new AnonymousNotifiable)->route('mail', 'ops@shop.test')], new QueuedErrorNotification($this->onlyIssue(), 'new'))));
+        $this->assertInstanceOf(QueuedErrorNotification::class, $job->notification);
+        $this->assertTrue($job->notification->issue->is($this->onlyIssue()));
+        $this->assertSame('New error in Shop: RuntimeException', $job->notification->title());
+        $this->assertSame(ErrorNotification::class, $job->notification->databaseType(new AnonymousNotifiable));
     }
 
     public function test_a_failing_mailer_does_not_break_recording(): void

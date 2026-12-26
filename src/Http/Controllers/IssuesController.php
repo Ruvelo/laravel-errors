@@ -179,10 +179,10 @@ final class IssuesController extends Controller
         $next ? $errors->resolveInNextRelease($issue, $request->user()) : $errors->status($issue, $status, $request->user());
 
         return $this->back($issue, match (true) {
-            $next => 'Resolved in the next release: it reopens only if it happens on a later one.',
-            $status === Issue::RESOLVED => 'Resolved. If it happens again, it reopens.',
-            $status === Issue::IGNORED => 'Ignored. It’s still counted, but never notifies.',
-            default => 'Reopened.',
+            $next => $this->done('resolved_next'),
+            $status === Issue::RESOLVED => $this->done('resolved'),
+            $status === Issue::IGNORED => $this->done('ignored'),
+            default => $this->done('reopened'),
         });
     }
 
@@ -195,7 +195,7 @@ final class IssuesController extends Controller
 
         $errors->assign($issue, $request->input('to') === 'nobody' ? null : $user, $user);
 
-        return $this->back($issue, $issue->assigned_to === null ? 'Unassigned.' : 'Assigned to you.');
+        return $this->back($issue, $issue->assigned_to === null ? $this->done('unassigned') : $this->done('assigned'));
     }
 
     public function snooze(Request $request, string $issue, Errors $errors): RedirectResponse
@@ -211,7 +211,7 @@ final class IssuesController extends Controller
 
         $errors->snooze($issue, $until, $times, $request->user());
 
-        return $this->back($issue, 'Snoozed '.$issue->snoozeText().'. It notifies when it wakes.');
+        return $this->back($issue, $this->done('snoozed', ['when' => $issue->snoozeText()]));
     }
 
     public function comment(Request $request, string $issue, Errors $errors): RedirectResponse
@@ -232,12 +232,12 @@ final class IssuesController extends Controller
         $into = Issue::query()->find((int) $request->input('into'));
 
         if (! $into instanceof Issue || $into->is($issue)) {
-            return $this->back($issue, 'There’s no other error #'.(int) $request->input('into').' to merge it into.');
+            return $this->back($issue, $this->done('no_such_error', ['id' => (int) $request->input('into')]));
         }
 
         $errors->merge($into, $issue);
 
-        return $this->back($into, 'Merged #'.$issue->id.' into this one.');
+        return $this->back($into, $this->done('merged', ['id' => $issue->id]));
     }
 
     /** The list's checkboxes: resolve, ignore or merge the errors ticked. */
@@ -254,19 +254,31 @@ final class IssuesController extends Controller
             abort_unless($into instanceof Issue, 422);
             $errors->merge($into, ...$issues->all());
 
-            return $this->back($into, 'Merged '.$issues->count().' '.($issues->count() === 1 ? 'error' : 'errors').' into this one.');
+            return $this->back($into, $this->done('merged_many', count: $issues->count()));
         }
 
         foreach ($issues as $issue) {
             $errors->status($issue, $action === 'resolve' ? Issue::RESOLVED : Issue::IGNORED, $request->user());
         }
 
-        return redirect()->back(fallback: route('errors.index'))->with('ruvelo-errors.status', ($action === 'resolve' ? 'Resolved ' : 'Ignored ').$issues->count().' '.($issues->count() === 1 ? 'error' : 'errors').'.');
+        return redirect()->back(fallback: route('errors.index'))->with('ruvelo-errors.status', $this->done($action === 'resolve' ? 'resolved_many' : 'ignored_many', count: $issues->count()));
     }
 
     private function back(Issue $issue, string $message): RedirectResponse
     {
         return redirect()->route('errors.show', $issue)->with('ruvelo-errors.status', $message);
+    }
+
+    /**
+     * What an action did, in the app's language.
+     *
+     * @param  array<string, mixed>  $replace
+     */
+    private function done(string $key, array $replace = [], ?int $count = null): string
+    {
+        $key = 'ruvelo-errors::dashboard.done.'.$key;
+
+        return (string) ($count === null ? __($key, $replace) : trans_choice($key, $count, $replace));
     }
 
     /**

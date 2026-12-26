@@ -107,11 +107,14 @@ return [
     | Errors::notifyUsing() adds users of your app (who then get it in their
     | database or Ruvelo Inbox notifications). Slack and Discord take an
     | incoming webhook URL; webhook gets JSON, signed with webhook_secret.
+    | queue: null sends mail and users' notifications at once, as the error
+    | happens; true queues them on the default queue, or give a queue name.
     */
     'notifications' => [
         'mail' => array_values(array_filter(array_map('trim', explode(',', (string) env('ERRORS_NOTIFY_MAIL', ''))))),
         'channels' => ['mail'],
         'cooldown_minutes' => 60,
+        'queue' => env('ERRORS_NOTIFY_QUEUE'),
         'slack' => env('ERRORS_SLACK_WEBHOOK'),
         'discord' => env('ERRORS_DISCORD_WEBHOOK'),
         'webhook' => env('ERRORS_WEBHOOK_URL'),

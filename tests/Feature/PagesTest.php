@@ -6,6 +6,7 @@ namespace Ruvelo\Errors\Tests\Feature;
 
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Tests\Fixtures\Failures;
 use Ruvelo\Errors\Tests\TestCase;
@@ -129,5 +130,35 @@ final class PagesTest extends TestCase
 
         $this->get('/errors/999')->assertNotFound();
         $this->post('/errors/999/status', ['status' => 'resolved'])->assertNotFound();
+    }
+
+    public function test_inline_styles_and_scripts_carry_the_csp_nonce(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+        $issue = $this->onlyIssue();
+        Vite::useCspNonce('n0nce');
+
+        foreach (['/errors', "/errors/{$issue->id}"] as $url) {
+            $html = (string) $this->get($url)->assertOk()->getContent();
+
+            $this->assertSame(substr_count($html, '<style'), preg_match_all('/<style\s+nonce="n0nce"/', $html), $url);
+            $this->assertSame(substr_count($html, '<script'), preg_match_all('/<script\s+nonce="n0nce"/', $html), $url);
+            $this->assertGreaterThan(0, substr_count($html, '<script'), $url);
+            $this->assertStringNotContainsString(' style="', $html, $url);
+            $this->assertStringNotContainsString(' onchange="', $html, $url);
+        }
+    }
+
+    public function test_the_pages_follow_the_apps_translations(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+        $issue = $this->onlyIssue();
+        app('translator')->addLines(['dashboard.all_errors' => 'Toutes les erreurs', 'dashboard.statuses.open' => 'Ouvertes', 'dashboard.stack_trace' => 'Pile d’appels'], 'fr', 'ruvelo-errors');
+        app()->setLocale('fr');
+
+        $this->get('/errors')->assertSee('Toutes les erreurs · Errors', false)->assertSee('Ouvertes <span class="muted">1</span>', false);
+        $this->get("/errors/{$issue->id}")->assertSee('Pile d’appels')->assertSee('Occurrences');
     }
 }

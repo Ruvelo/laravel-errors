@@ -126,10 +126,10 @@ class Issue extends Model
     public function snoozeText(): string
     {
         if (($this->snooze_left ?? 0) > 0) {
-            return 'until it happens '.number_format((int) $this->snooze_left).' more '.($this->snooze_left === 1 ? 'time' : 'times');
+            return (string) trans_choice('ruvelo-errors::dashboard.snooze_times', (int) $this->snooze_left, ['count' => number_format((int) $this->snooze_left)]);
         }
 
-        return $this->snoozed_until === null ? '' : 'until '.$this->snoozed_until->toDayDateTimeString();
+        return $this->snoozed_until === null ? '' : (string) __('ruvelo-errors::dashboard.snooze_until', ['date' => $this->snoozed_until->toDayDateTimeString()]);
     }
 
     /** The class without its namespace: QueryException. */

@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>@yield('title') · Errors · {{ config('app.name') }}</title>
-    <style>
+    <title>@yield('title') · {{ __('ruvelo-errors::dashboard.errors') }} · {{ config('app.name') }}</title>
+    <style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
         /* Ruvelo house style. Override any --errors-* variable to re-theme. */
         :root {
             --errors-bg: #ffffff; --errors-subtle: #f8f8fc; --errors-muted: #f0f0f7; --errors-line: #e4e4ef;
@@ -148,6 +148,9 @@
         .trend { display: flex; align-items: flex-end; gap: 3px; height: 54px; margin-top: 8px; }
         .trend i { flex: 1; background: var(--errors-accent); border-radius: 2px; min-height: 2px; }
         .trend i.zero { background: var(--errors-line); }
+        .spark i, .trend i { height: var(--p, 4%); } .breakdown a i { width: var(--p, 0%); }
+        @for ($p = 0; $p <= 100; $p++).p-{{ $p }} { --p: {{ $p }}%; } @endfor
+
         .runs { display: flex; gap: 3px; align-items: center; }
         .runs i { display: inline-block; width: 7px; height: 16px; border-radius: 2px; background: var(--errors-ok); opacity: .8; }
         .runs i.failed, .runs i.missed, .runs i.stuck { background: var(--errors-bad); opacity: 1; }
@@ -167,8 +170,8 @@
 <body>
 <div class="wrap">
     <header class="top">
-        <a class="brand" href="{{ route('errors.index') }}">Errors <span>· {{ config('app.name') }}</span></a>
-        <span class="muted">@if (config('errors.crons.enabled') && Route::has('errors.crons'))<a href="{{ route('errors.crons') }}">Crons</a> · @endif{{ app()->environment() }}</span>
+        <a class="brand" href="{{ route('errors.index') }}">{{ __('ruvelo-errors::dashboard.errors') }} <span>· {{ config('app.name') }}</span></a>
+        <span class="muted">@if (config('errors.crons.enabled') && Route::has('errors.crons'))<a href="{{ route('errors.crons') }}">{{ __('ruvelo-errors::dashboard.crons') }}</a> · @endif{{ app()->environment() }}</span>
     </header>
     @if (session('ruvelo-errors.status'))
         <p class="notice" role="status">{{ session('ruvelo-errors.status') }}</p>

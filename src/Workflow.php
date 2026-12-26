@@ -10,6 +10,11 @@ use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 use Ruvelo\Errors\Capture\Recorder;
 use Ruvelo\Errors\Capture\Text;
+use Ruvelo\Errors\Events\IssueAssigned;
+use Ruvelo\Errors\Events\IssueIgnored;
+use Ruvelo\Errors\Events\IssueReopened;
+use Ruvelo\Errors\Events\IssueResolved;
+use Ruvelo\Errors\Events\IssueSnoozed;
 use Ruvelo\Errors\Models\Activity;
 use Ruvelo\Errors\Models\Issue;
 
@@ -53,6 +58,12 @@ final class Workflow
             default => 'reopened',
         }, $by, $release);
 
+        event(match ($status) {
+            Issue::RESOLVED => new IssueResolved($issue, $by, $release),
+            Issue::IGNORED => new IssueIgnored($issue, $by),
+            default => new IssueReopened($issue, $by),
+        });
+
         return $issue;
     }
 
@@ -67,6 +78,7 @@ final class Workflow
 
         $issue->forceFill(['assigned_to' => $id, 'assigned_name' => $name])->save();
         $this->log($issue, $user === null ? 'unassigned' : 'assigned', $by ?? $user, $name);
+        event(new IssueAssigned($issue, $user, $by));
 
         return $issue;
     }
@@ -97,6 +109,7 @@ final class Workflow
         ])->save();
 
         $this->log($issue, 'snoozed', $by, $issue->snoozeText());
+        event(new IssueSnoozed($issue, $by));
 
         return $issue;
     }

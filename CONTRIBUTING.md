@@ -45,4 +45,6 @@ composer check
 | `src/Capture/Redactor.php` | What counts as a secret |
 | `src/Writer.php`, `src/Notifier.php` | Writing, the rate limit, regressions, notifications |
 | `src/Http/`, `resources/views/` | The pages and the JSON feed |
+| `lang/en/dashboard.php` | Every string of the pages |
+| `src/Events/` | The events apps can listen for |
 | `src/Console/` | The commands |
