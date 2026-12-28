@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The pages can sit inside your own layout, in your colours, with no views to publish: `ERRORS_LAYOUT` and `ERRORS_SECTION` (or the shared `RUVELO_LAYOUT` and `RUVELO_SECTION`) name your layout and its section, and the `--ruvelo-*` CSS variables carry your colours, font and radius. A layout that fails to render falls back to the pages' own. The feedback form takes the same colours. Without them nothing changes.
+
 ## [1.5.0] - 2026-12-26
 
 Nothing to migrate, nothing changes until you use it.

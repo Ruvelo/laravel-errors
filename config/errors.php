@@ -207,6 +207,19 @@ return [
     'middleware' => ['web'],
 
     /*
+    | The pages inside your own layout, under your header and in your colours
+    | (the --ruvelo-* CSS variables, see the README). Name the layout and the
+    | section it prints pages in; the styles go in `head_section` if you name
+    | one, else at the top of the page. The RUVELO_* settings are shared by
+    | every Ruvelo package with pages. Unset, the pages stand on their own.
+    */
+    'layout' => [
+        'view' => env('ERRORS_LAYOUT', env('RUVELO_LAYOUT')),
+        'section' => env('ERRORS_SECTION', env('RUVELO_SECTION', 'content')),
+        'head_section' => env('ERRORS_HEAD_SECTION', env('RUVELO_HEAD_SECTION')),
+    ],
+
+    /*
     | A JSON feed for a dashboard that watches several apps, and the calls to
     | resolve, ignore and reopen from it. Off by default. With a token, it
     | needs `Authorization: Bearer <token>`; without one, give middleware

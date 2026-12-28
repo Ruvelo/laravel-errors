@@ -1,12 +1,12 @@
 @php($nonce = rescue(fn () => \Illuminate\Support\Facades\Vite::cspNonce(), null, false))
 <style @if ($nonce) nonce="{{ $nonce }}" @endif>
-    .errors-feedback { max-width: 28rem; margin: 2rem auto; padding: 1.25rem; border: 1px solid rgba(127, 127, 127, .3); border-radius: 12px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: left; color: inherit; }
+    .errors-feedback { max-width: 28rem; margin: 2rem auto; padding: 1.25rem; border: 1px solid rgba(127, 127, 127, .3); border-radius: calc(var(--ruvelo-radius, 8px) * 1.5); font: 15px/1.5 var(--ruvelo-font, system-ui, -apple-system, "Segoe UI", sans-serif); text-align: left; color: inherit; }
     .errors-feedback p { margin: 0 0 .75rem; }
     .errors-feedback label { display: block; margin: 0 0 .6rem; font-size: 14px; }
     .errors-feedback textarea, .errors-feedback input { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .45rem .6rem; font: inherit; border: 1px solid rgba(127, 127, 127, .4); border-radius: 8px; background: transparent; color: inherit; }
     .errors-feedback .pair { display: flex; gap: .6rem; }
     .errors-feedback .pair label { flex: 1; }
-    .errors-feedback button { font: inherit; padding: .45rem 1rem; border-radius: 8px; border: 0; background: #3d4eff; color: #fff; cursor: pointer; }
+    .errors-feedback button { font: inherit; padding: .45rem 1rem; border-radius: 8px; border: 0; background: var(--ruvelo-accent, #3d4eff); color: var(--ruvelo-on-accent, #fff); cursor: pointer; }
 </style>
 <form class="errors-feedback" method="post" action="{{ route('errors.feedback') }}" data-errors-feedback>
     <input type="hidden" name="token" value="{{ $token }}">
