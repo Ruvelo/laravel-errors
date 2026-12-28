@@ -431,7 +431,7 @@ $staticLinks = function (string $html) use (&$queue): string {
     }, $html);
 
     // Each filter's choices, as the demo's script turns them into paths.
-    if (preg_match('#<form[^>]*class="filters".*?</form>#s', $html, $form) === 1) {
+    if (preg_match('#<form[^>]*class="errors-filters".*?</form>#s', $html, $form) === 1) {
         preg_match_all('#<input type="hidden" name="(status|sort|tag)" value="([^"]*)"#', $form[0], $hidden, PREG_SET_ORDER);
         $base = [];
         foreach ($hidden as [, $name, $value]) {
@@ -468,7 +468,7 @@ $demoScript = <<<'HTML'
 document.querySelectorAll('form[method=post] button, form[method=post] textarea, form[method=post] input:not([type=hidden]), form[method=post] select').forEach(b => { b.disabled = true; b.title = 'Read-only demo'; });
 document.querySelectorAll('.item > input').forEach(b => { b.disabled = false; b.removeAttribute('title'); });
 const slug = v => v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-document.querySelectorAll('form.filters select').forEach(select => {
+document.querySelectorAll('form.errors-filters select').forEach(select => {
     select.removeAttribute('onchange');
     select.addEventListener('change', () => {
         const form = select.form, status = form.querySelector('[name=status]').value, sort = (form.querySelector('[name=sort]') || {}).value;
@@ -483,7 +483,7 @@ if (search) {
     search.addEventListener('submit', e => e.preventDefault());
     search.querySelector('input[type=search]').addEventListener('input', e => {
         const q = e.target.value.trim().toLowerCase();
-        document.querySelectorAll('.list a.row').forEach(row => { row.hidden = q !== '' && !row.textContent.toLowerCase().includes(q); });
+        document.querySelectorAll('.errors-list a.errors-row').forEach(row => { row.hidden = q !== '' && !row.textContent.toLowerCase().includes(q); });
     });
 }
 </script>

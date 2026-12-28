@@ -105,7 +105,7 @@ final class WorkflowTest extends TestCase
         $this->get('/errors?assigned=me')->assertSee('Card declined')->assertDontSee('Basket is empty');
 
         $this->post("/errors/{$issue->id}/snooze", ['for' => '24h'])->assertRedirect();
-        $this->get('/errors')->assertDontSee('Card declined')->assertSee('Snoozed <span class="muted">1</span>', false);
+        $this->get('/errors')->assertDontSee('Card declined')->assertSee('Snoozed <span class="errors-muted">1</span>', false);
         $this->get('/errors?status=snoozed')->assertSee('Card declined');
         $this->post("/errors/{$issue->id}/snooze", ['for' => 'forever'])->assertStatus(422);
 
