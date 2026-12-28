@@ -37,7 +37,7 @@ final class PagesTest extends TestCase
             ->assertSee('RuntimeException')
             ->assertSee('Card declined')
             ->assertSee('tests/Fixtures/Failures.php')
-            ->assertSee('Open <span class="muted">2</span>', false);
+            ->assertSee('Open <span class="errors-muted">2</span>', false);
     }
 
     public function test_search_and_tabs(): void
@@ -158,7 +158,7 @@ final class PagesTest extends TestCase
         app('translator')->addLines(['dashboard.all_errors' => 'Toutes les erreurs', 'dashboard.statuses.open' => 'Ouvertes', 'dashboard.stack_trace' => 'Pile d’appels'], 'fr', 'ruvelo-errors');
         app()->setLocale('fr');
 
-        $this->get('/errors')->assertSee('Toutes les erreurs · Errors', false)->assertSee('Ouvertes <span class="muted">1</span>', false);
+        $this->get('/errors')->assertSee('Toutes les erreurs · Errors', false)->assertSee('Ouvertes <span class="errors-muted">1</span>', false);
         $this->get("/errors/{$issue->id}")->assertSee('Pile d’appels')->assertSee('Occurrences');
     }
 }

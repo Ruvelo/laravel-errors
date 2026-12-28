@@ -134,7 +134,7 @@ final class BrowserErrorsTest extends TestCase
         $this->send();
         $issue = Issue::query()->sole();
 
-        $this->get('/errors')->assertSee('<span class="badge browser">Browser</span>', false);
+        $this->get('/errors')->assertSee('<span class="errors-badge errors-browser">Browser</span>', false);
         $this->get('/errors/'.$issue->id)->assertOk()->assertSee('updateCart')->assertDontSee('vscode://');
     }
 

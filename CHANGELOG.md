@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-28
+
+### Added
+
+- The pages can sit inside your own layout, in your colours, with no views to publish: `ERRORS_LAYOUT` and `ERRORS_SECTION` (or the shared `RUVELO_LAYOUT` and `RUVELO_SECTION`) name your layout and its section, and the `--ruvelo-*` CSS variables carry your colours, font and radius. A layout that fails to render falls back to the pages' own. The feedback form takes the same colours. Without them nothing changes.
+
+### Changed
+
+- The pages' CSS classes start with `errors-` (`errors-row`, `errors-badge`…), so your own styles for common names like `.wrap`, `.brand` or `.status` don't reach them inside your layout. Views you published keep working: they carry their own copy of the styles.
+
 ## [1.5.0] - 2026-12-26
 
 Nothing to migrate, nothing changes until you use it.
@@ -142,7 +152,8 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.2.1...v1.3.0

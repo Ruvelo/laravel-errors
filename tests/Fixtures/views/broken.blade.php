@@ -1,1 +1,1 @@
-<p>Hello {{ $customer->name }}</p>
+<html><body>{{ $notDefinedAnywhere->name }} @yield('content')</body></html>

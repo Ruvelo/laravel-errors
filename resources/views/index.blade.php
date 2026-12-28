@@ -4,18 +4,18 @@
 
 @section('content')
     @if ($dropped > 0)
-        <p class="notice bad" role="alert">{{ trans_choice('ruvelo-errors::dashboard.dropped', $dropped, ['count' => number_format($dropped), 'limit' => config('errors.rate_limit')]) }}</p>
+        <p class="errors-notice errors-bad" role="alert">{{ trans_choice('ruvelo-errors::dashboard.dropped', $dropped, ['count' => number_format($dropped), 'limit' => config('errors.rate_limit')]) }}</p>
     @endif
 
     @php($keep = array_filter(['q' => $search ?: null, 'sort' => $sort === 'last' ? null : $sort, 'period' => $period ?: null, 'environment' => $filters['environment'] ?? null, 'release' => $filters['release'] ?? null, 'tag' => collect($filters)->except(['environment', 'release'])->map(fn ($v, $k) => $k.':'.$v)->first(), 'assigned' => $mine ? 'me' : null]))
-    <ul class="tabs" aria-label="{{ __('ruvelo-errors::dashboard.status') }}">
+    <ul class="errors-tabs" aria-label="{{ __('ruvelo-errors::dashboard.status') }}">
         @foreach (['open', ...($workflow ? ['snoozed'] : []), 'resolved', 'ignored', 'all'] as $value)
-            <li><a href="{{ route('errors.index', ['status' => $value] + $keep) }}" @if ($status === $value) aria-current="page" @endif>{{ __('ruvelo-errors::dashboard.statuses.'.$value) }} <span class="muted">{{ $value === 'all' ? array_sum($counts) : ($counts[$value] ?? 0) }}</span></a></li>
+            <li><a href="{{ route('errors.index', ['status' => $value] + $keep) }}" @if ($status === $value) aria-current="page" @endif>{{ __('ruvelo-errors::dashboard.statuses.'.$value) }} <span class="errors-muted">{{ $value === 'all' ? array_sum($counts) : ($counts[$value] ?? 0) }}</span></a></li>
         @endforeach
     </ul>
 
-    <div class="toolbar">
-        <form method="get" action="{{ route('errors.index') }}" role="search" class="filters">
+    <div class="errors-toolbar">
+        <form method="get" action="{{ route('errors.index') }}" role="search" class="errors-filters">
             <input type="hidden" name="status" value="{{ $status }}">
             @if ($sort !== 'last')<input type="hidden" name="sort" value="{{ $sort }}">@endif
             <input type="search" name="q" value="{{ $search }}" placeholder="{{ __('ruvelo-errors::dashboard.search_placeholder') }}" aria-label="{{ __('ruvelo-errors::dashboard.search_label') }}">
@@ -33,10 +33,10 @@
             @endforeach
             @foreach (collect($filters)->except(['environment', 'release']) as $key => $value)
                 <input type="hidden" name="tag" value="{{ $key }}:{{ $value }}">
-                <a class="chip" href="{{ route('errors.index', ['status' => $status] + collect($keep)->except('tag')->all()) }}" title="{{ __('ruvelo-errors::dashboard.remove_filter') }}">{{ $key }}: {{ $value }} ×</a>
+                <a class="errors-chip" href="{{ route('errors.index', ['status' => $status] + collect($keep)->except('tag')->all()) }}" title="{{ __('ruvelo-errors::dashboard.remove_filter') }}">{{ $key }}: {{ $value }} ×</a>
             @endforeach
         </form>
-        <span class="muted">
+        <span class="errors-muted">
             {{ __('ruvelo-errors::dashboard.sort') }}
             <a href="{{ route('errors.index', ['status' => $status] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'last') aria-current="true" @endif>{{ __('ruvelo-errors::dashboard.latest') }}</a> ·
             <a href="{{ route('errors.index', ['status' => $status, 'sort' => 'count'] + collect($keep)->except('sort')->all()) }}" @if ($sort === 'count') aria-current="true" @endif>{{ __('ruvelo-errors::dashboard.most_frequent') }}</a>
@@ -51,25 +51,25 @@
         });
     </script>
 
-    <div class="list">
+    <div class="errors-list">
         @if ($issues->isEmpty())
-            <p class="empty">{{ $search !== '' ? __('ruvelo-errors::dashboard.no_match_search', ['search' => $search]) : __('ruvelo-errors::dashboard.'.($filters !== [] || $period !== '' ? 'no_match_filters' : ($status === 'open' ? 'no_open' : 'nothing_here'))) }}</p>
+            <p class="errors-empty">{{ $search !== '' ? __('ruvelo-errors::dashboard.no_match_search', ['search' => $search]) : __('ruvelo-errors::dashboard.'.($filters !== [] || $period !== '' ? 'no_match_filters' : ($status === 'open' ? 'no_open' : 'nothing_here'))) }}</p>
         @else
-            <div class="row head" aria-hidden="true"><span>{{ __('ruvelo-errors::dashboard.error') }}</span><span class="trendcell">{{ __('ruvelo-errors::dashboard.days_14') }}</span><span class="count">{{ __('ruvelo-errors::dashboard.count') }}</span><span class="seen">{{ __('ruvelo-errors::dashboard.last_seen') }}</span></div>
+            <div class="errors-row errors-head" aria-hidden="true"><span>{{ __('ruvelo-errors::dashboard.error') }}</span><span class="errors-trendcell">{{ __('ruvelo-errors::dashboard.days_14') }}</span><span class="errors-count">{{ __('ruvelo-errors::dashboard.count') }}</span><span class="errors-seen">{{ __('ruvelo-errors::dashboard.last_seen') }}</span></div>
             @foreach ($issues as $issue)
                 @php($series = $trends[$issue->id] ?? [])
                 @php($peak = max(1, ...($series ?: [0])))
-                <div class="item">
+                <div class="errors-item">
                 @if ($workflow)<input type="checkbox" name="ids[]" value="{{ $issue->id }}" form="errors-bulk" aria-label="{{ __('ruvelo-errors::dashboard.select', ['error' => $issue->shortException(), 'id' => $issue->id]) }}">@endif
-                <a class="row" href="{{ route('errors.show', $issue) }}">
-                    <span class="what">
-                        <strong>{{ $issue->shortException() }}@if ($issue->isBrowser())<span class="badge browser">{{ __('ruvelo-errors::dashboard.browser') }}</span>@endif @if ($issue->isRegression())<span class="badge regressed">{{ __('ruvelo-errors::dashboard.back_again') }}</span>@elseif ($issue->isSnoozed())<span class="badge ignored">{{ __('ruvelo-errors::dashboard.statuses.snoozed') }}</span>@elseif ($issue->status !== 'open')<span class="badge {{ $issue->status }}">{{ __('ruvelo-errors::dashboard.statuses.'.$issue->status) }}</span>@endif @if ($issue->assigned_name)<span class="assignee" title="{{ __('ruvelo-errors::dashboard.assigned_to', ['name' => $issue->assigned_name]) }}">{{ $issue->assigned_name }}</span>@endif</strong>
-                        <span class="message">{{ $issue->message }}</span>
-                        <span class="where">{{ $issue->location() }}</span>
+                <a class="errors-row" href="{{ route('errors.show', $issue) }}">
+                    <span class="errors-what">
+                        <strong>{{ $issue->shortException() }}@if ($issue->isBrowser())<span class="errors-badge errors-browser">{{ __('ruvelo-errors::dashboard.browser') }}</span>@endif @if ($issue->isRegression())<span class="errors-badge errors-regressed">{{ __('ruvelo-errors::dashboard.back_again') }}</span>@elseif ($issue->isSnoozed())<span class="errors-badge errors-ignored">{{ __('ruvelo-errors::dashboard.statuses.snoozed') }}</span>@elseif ($issue->status !== 'open')<span class="errors-badge errors-{{ $issue->status }}">{{ __('ruvelo-errors::dashboard.statuses.'.$issue->status) }}</span>@endif @if ($issue->assigned_name)<span class="errors-assignee" title="{{ __('ruvelo-errors::dashboard.assigned_to', ['name' => $issue->assigned_name]) }}">{{ $issue->assigned_name }}</span>@endif</strong>
+                        <span class="errors-message">{{ $issue->message }}</span>
+                        <span class="errors-where">{{ $issue->location() }}</span>
                     </span>
-                    <span class="spark trendcell" aria-label="{{ __('ruvelo-errors::dashboard.in_last_14_days', ['count' => array_sum($series)]) }}">@foreach ($series as $n)<i class="{{ $n === 0 ? 'zero p-4' : 'p-'.max(12, (int) round($n / $peak * 100)) }}"></i>@endforeach</span>
-                    <span class="count">{{ number_format($issue->occurrences) }}@if (($issue->users ?? 0) > 0)<small>{{ trans_choice('ruvelo-errors::dashboard.people', $issue->users, ['count' => number_format($issue->users)]) }}</small>@endif</span>
-                    <span class="seen"><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}" title="{{ $issue->last_seen_at?->toDayDateTimeString() }}">{{ $issue->last_seen_at?->diffForHumans(short: true) }}</time></span>
+                    <span class="errors-spark errors-trendcell" aria-label="{{ __('ruvelo-errors::dashboard.in_last_14_days', ['count' => array_sum($series)]) }}">@foreach ($series as $n)<i class="{{ $n === 0 ? 'errors-zero errors-p-4' : 'errors-p-'.max(12, (int) round($n / $peak * 100)) }}"></i>@endforeach</span>
+                    <span class="errors-count">{{ number_format($issue->occurrences) }}@if (($issue->users ?? 0) > 0)<small>{{ trans_choice('ruvelo-errors::dashboard.people', $issue->users, ['count' => number_format($issue->users)]) }}</small>@endif</span>
+                    <span class="errors-seen"><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}" title="{{ $issue->last_seen_at?->toDayDateTimeString() }}">{{ $issue->last_seen_at?->diffForHumans(short: true) }}</time></span>
                 </a>
                 </div>
             @endforeach
@@ -77,19 +77,19 @@
     </div>
 
     @if ($workflow && $issues->isNotEmpty())
-        <form method="post" action="{{ route('errors.bulk') }}" id="errors-bulk" class="bulk">
+        <form method="post" action="{{ route('errors.bulk') }}" id="errors-bulk" class="errors-bulk">
             @csrf
-            <span class="muted">{{ __('ruvelo-errors::dashboard.with_ticked') }}</span>
-            <button type="submit" name="action" value="resolve" class="primary">{{ __('ruvelo-errors::dashboard.resolve') }}</button>
+            <span class="errors-muted">{{ __('ruvelo-errors::dashboard.with_ticked') }}</span>
+            <button type="submit" name="action" value="resolve" class="errors-primary">{{ __('ruvelo-errors::dashboard.resolve') }}</button>
             <button type="submit" name="action" value="ignore">{{ __('ruvelo-errors::dashboard.ignore') }}</button>
             <button type="submit" name="action" value="merge" title="{{ __('ruvelo-errors::dashboard.merge_title') }}">{{ __('ruvelo-errors::dashboard.merge') }}</button>
         </form>
     @endif
 
     @if ($issues->hasPages())
-        <nav class="pages" aria-label="{{ __('ruvelo-errors::dashboard.pages') }}">
+        <nav class="errors-pages" aria-label="{{ __('ruvelo-errors::dashboard.pages') }}">
             <span>@if ($issues->previousPageUrl())<a href="{{ $issues->previousPageUrl() }}">{{ __('ruvelo-errors::dashboard.newer') }}</a>@endif</span>
-            <span class="muted">{{ __('ruvelo-errors::dashboard.page_of', ['page' => $issues->currentPage(), 'pages' => $issues->lastPage()]) }}</span>
+            <span class="errors-muted">{{ __('ruvelo-errors::dashboard.page_of', ['page' => $issues->currentPage(), 'pages' => $issues->lastPage()]) }}</span>
             <span>@if ($issues->nextPageUrl())<a href="{{ $issues->nextPageUrl() }}">{{ __('ruvelo-errors::dashboard.older') }}</a>@endif</span>
         </nav>
     @endif

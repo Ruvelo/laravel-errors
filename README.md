@@ -267,6 +267,37 @@ Gate::define('viewErrors', fn (User $user) => $user->is_admin);
 
 The list filters by status, searches exceptions, messages and files, sorts by latest, most frequent or most people, shows each error's last 14 days and who it's assigned to, and acts on the errors you tick. An error's page has its trace with your code expanded and the framework folded away, what caused it, its breadcrumbs, the request and context of each of its last occurrences, its last 30 days and breakdown, the buttons to [work on it](#working-on-errors), and its activity. **Copy as Markdown** puts the error, its request, causes and your frames on the clipboard, ready for an issue, a chat or a pull request. The pages are never framed or cached.
 
+## In your app's look
+
+Two lines in `.env` put the pages inside your own layout, under your header and above your footer:
+
+```
+ERRORS_LAYOUT=layouts.app
+ERRORS_SECTION=content
+```
+
+`ERRORS_LAYOUT` is your Blade layout and `ERRORS_SECTION` the section it prints the page in (`content` by default). The styles are printed at the top of the page; set `ERRORS_HEAD_SECTION=head` to put them in your layout's `<head>` section instead. If your layout itself fails to render, the page is shown on its own instead, and the failure is in the list.
+
+Then give them your colours, once, in your own CSS:
+
+```css
+:root {
+    --ruvelo-bg: var(--your-background);
+    --ruvelo-ink: var(--your-text);
+    --ruvelo-line: var(--your-borders);
+    --ruvelo-muted: var(--your-secondary-text);
+    --ruvelo-accent: var(--your-brand);
+    --ruvelo-on-accent: #fff;            /* text on the accent */
+    --ruvelo-font: var(--your-font);
+    --ruvelo-mono: var(--your-code-font);
+    --ruvelo-radius: 10px;
+}
+```
+
+Point them at your own variables and the pages follow your dark mode, whatever switches it; the [feedback form](#feedback-on-the-error-page) takes the accent, font and radius too. Every one is optional. The pages don't change the rest of yours: their rules only apply inside `.ruvelo-errors` and carry no extra weight, so any rule of yours wins.
+
+These settings are shared by every Ruvelo package with pages: `RUVELO_LAYOUT`, `RUVELO_SECTION` and `RUVELO_HEAD_SECTION` work for all of them, and the `ERRORS_*` ones override them here alone. Nothing is copied into your app, so updates keep working.
+
 ## Links to your editor and your code
 
 Each of your frames can open in your editor, at its line, and in your repository, at the release the error ran:
@@ -367,11 +398,12 @@ php artisan vendor:publish --tag=errors-config
 | `ERRORS_BREADCRUMBS` | `true` | [Breadcrumbs](#breadcrumbs) |
 | `ERRORS_LOG_LEVEL` | | [Log messages](#log-messages-as-errors) at this level and above are errors |
 | `ERRORS_PATH` | `errors` | Where the pages are; empty for none |
+| `ERRORS_LAYOUT`, `ERRORS_SECTION` | `RUVELO_*` | The pages [in your app's layout](#in-your-apps-look) |
 | `ERRORS_API_ENABLED`, `ERRORS_API_TOKEN` | off | The JSON feed |
 | `ERRORS_EDITOR`, `ERRORS_EDITOR_PATH` | `app.editor` | [Links to your editor](#links-to-your-editor-and-your-code) |
 | `ERRORS_REPOSITORY`, `ERRORS_SOURCE_URL` | | Links to your code, and Create issue |
 
-In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, [alert rules](#alert-rules), the crons' grace, failures and stuck times, the browser errors' sample, rate and ignore list, and the pages' middleware. To restyle the pages, `php artisan vendor:publish --tag=errors-views`, or override the `--errors-*` CSS variables.
+In the config file: exceptions to `ignore`, how many occurrences to keep, prune ages (and `prune.schedule` to run it yourself), the request headers kept, whether to keep IPs and [bodies](#request-bodies), the breadcrumb sources, the Context keys to [tag](#breakdowns-and-filters) with, the words that mark a secret, the notification channels and cooldown, [alert rules](#alert-rules), the crons' grace, failures and stuck times, the browser errors' sample, rate and ignore list, and the pages' middleware. To put the pages in your app's look, see [In your app's look](#in-your-apps-look); to change them beyond that, `php artisan vendor:publish --tag=errors-views` (you then keep the copies up to date yourself).
 
 ### Translations
 
