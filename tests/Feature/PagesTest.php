@@ -69,6 +69,25 @@ final class PagesTest extends TestCase
             ->assertSee('frames in the framework and packages');
     }
 
+    public function test_an_error_page_leads_with_what_went_wrong_and_where(): void
+    {
+        $this->allow();
+        $this->reportNow(Failures::refund());
+        $issue = Issue::query()->firstOrFail();
+
+        $this->get('/errors/'.$issue->id)
+            ->assertSee('<h1 class="errors-title">Card declined</h1>', false)
+            ->assertSee('<span class="errors-type">RuntimeException</span> in <code>', false)
+            ->assertSee('Failures::refund()</code>', false)
+            ->assertDontSee('<div class="errors-message-box">', false);
+
+        $issue->update(['status' => Issue::RESOLVED, 'resolved_at' => now()]);
+
+        $this->get('/errors/'.$issue->id)
+            ->assertSee('class="errors-status errors-resolved"', false)
+            ->assertSee('it reopens as Back again');
+    }
+
     public function test_resolving_ignoring_and_reopening(): void
     {
         $this->allow();

@@ -62,6 +62,15 @@
         header.errors-top .errors-brand { font-weight: 650; color: var(--errors-ink); font-size: 17px; }
         header.errors-top .errors-brand span { color: var(--errors-text-3); font-weight: 450; }
         h1 { font-size: 22px; line-height: 1.3; margin: 0 0 6px; overflow-wrap: anywhere; }
+        h1.errors-title { font-size: 24px; font-weight: 600; margin: 2px 0 6px; }
+        .errors-eyebrow { margin: 14px 0 0; color: var(--errors-text-2); }
+        .errors-eyebrow code { font-family: var(--errors-mono); font-size: 13px; color: var(--errors-ink); }
+        .errors-type { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.6; padding: 0 8px; border-radius: 999px; background: var(--errors-bad-soft); color: var(--errors-bad); }
+        .errors-status { margin: 14px 0 0; padding: 9px 14px; border-radius: var(--errors-radius); }
+        .errors-status.errors-resolved { background: var(--errors-ok-soft); color: var(--errors-ok); }
+        .errors-status.errors-regressed { background: var(--errors-bad-soft); color: var(--errors-bad); }
+        .errors-status.errors-ignored { background: var(--errors-muted); color: var(--errors-text-2); }
+        .errors-context { margin: -4px 0 10px; color: var(--errors-text-2); overflow-wrap: anywhere; }
         h2 { font-size: 15px; margin: 32px 0 10px; }
         .errors-muted { color: var(--errors-text-3); }
         .errors-notice { background: var(--errors-accent-soft); border-radius: var(--errors-radius); padding: 10px 14px; margin: 0 0 18px; }
@@ -134,10 +143,12 @@
         .errors-badge.errors-resolved { background: var(--errors-ok-soft); color: var(--errors-ok); }
         .errors-badge.errors-ignored { background: var(--errors-muted); color: var(--errors-text-3); }
         .errors-empty { padding: 48px 16px; text-align: center; color: var(--errors-text-3); }
-        .errors-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 18px 0; }
-        .errors-facts div { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 10px 12px; }
-        .errors-facts dt { font-size: 12px; color: var(--errors-text-3); }
-        .errors-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+        .errors-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 18px 0; }
+        .errors-facts div { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); padding: 14px 16px; }
+        .errors-facts dt { font-size: 13px; color: var(--errors-text-3); }
+        .errors-facts dd { margin: 4px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        .errors-facts dd.errors-mono { font-size: 20px; }
+        .errors-facts small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--errors-text-3); }
         .errors-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
         .errors-actions form { margin: 0; }
         .errors-message-box { background: var(--errors-subtle); border: 1px solid var(--errors-line); border-radius: var(--errors-radius); padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; }

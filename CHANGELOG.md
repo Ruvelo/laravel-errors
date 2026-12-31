@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **An error page that says what went wrong**, as in Ruvelo Errors for WordPress: the message is the headline, with the exception and the function of your app at fault above it; a line says what Resolved, Ignored or Back again means; each occurrence starts with its request (or command) and user; the numbers and dates are larger; a trend with nothing in it says so.
 - Buttons are pills, like the tabs, matching Ruvelo Errors for WordPress. A site that sets `--ruvelo-radius` keeps its own; `--ruvelo-button-radius` sets the buttons alone.
 
 ### Fixed

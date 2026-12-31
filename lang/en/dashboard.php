@@ -69,6 +69,14 @@ return [
 
     // An error's page
     'back' => '← All errors',
+    'in_function' => 'in :function',
+    'status_note' => [
+        'resolved' => 'Resolved on :date. If it happens again, it reopens as Back again and you\'re told.',
+        'ignored' => 'Ignored: it\'s still counted, but its occurrences aren\'t kept and you\'re not told.',
+        'back_again' => 'Back again: it was resolved, then happened again on :date.',
+    ],
+    'none_in_30_days' => 'None in the last 30 days.',
+    'user_id' => 'User :id',
     'snoozed_when' => 'Snoozed :when',
     'resolved_after' => 'Resolved in the release after :release',
     'resolve_next' => 'Resolve in next release',

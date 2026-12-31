@@ -5,9 +5,24 @@
 @section('content')
     <p class="errors-muted"><a href="{{ route('errors.index') }}">{{ __('ruvelo-errors::dashboard.back') }}</a></p>
 
-    <h1>{{ $issue->shortException() }}@if ($issue->isBrowser())<span class="errors-badge errors-browser">{{ __('ruvelo-errors::dashboard.browser') }}</span>@endif @if ($issue->isRegression())<span class="errors-badge errors-regressed">{{ __('ruvelo-errors::dashboard.back_again') }}</span>@elseif ($issue->isSnoozed())<span class="errors-badge errors-ignored">{{ __('ruvelo-errors::dashboard.statuses.snoozed') }}</span>@elseif ($issue->status !== 'open')<span class="errors-badge errors-{{ $issue->status }}">{{ __('ruvelo-errors::dashboard.statuses.'.$issue->status) }}</span>@endif</h1>
-    <p class="errors-muted errors-mono">{{ $issue->exception }}@if ($issue->location() !== '') · {{ $issue->location() }}@endif</p>
-    <div class="errors-message-box">{{ $issue->message }}</div>
+    {{-- The headline is what went wrong: the message's first line; the whole of it, when longer, is in the box below. --}}
+    @php($message = trim((string) $issue->message))
+    @php($headline = trim(strtok($message, "\n") ?: $message))
+    @php($headline = mb_strlen($headline) > 160 ? mb_substr($headline, 0, 159).'…' : $headline)
+    {{-- Where in the code: the first function of your app, as Sentry's "culprit". --}}
+    @php($trace = $occurrence?->trace ?? [])
+    @php($culprit = collect($trace)->filter(fn ($frame) => $frame['app'])->merge($trace)->first(fn ($frame) => ($frame['function'] ?? '') !== '' && ! in_array($frame['function'], ['require', 'require_once', 'include', 'include_once'], true))['function'] ?? '')
+    <p class="errors-eyebrow"><span class="errors-type">{{ $issue->shortException() }}</span>@if ($culprit !== '') {!! __('ruvelo-errors::dashboard.in_function', ['function' => '<code>'.e(rtrim($culprit, '()').'()').'</code>']) !!}@endif @if ($issue->isBrowser())<span class="errors-badge errors-browser">{{ __('ruvelo-errors::dashboard.browser') }}</span>@endif @if ($issue->isRegression())<span class="errors-badge errors-regressed">{{ __('ruvelo-errors::dashboard.back_again') }}</span>@elseif ($issue->isSnoozed())<span class="errors-badge errors-ignored">{{ __('ruvelo-errors::dashboard.statuses.snoozed') }}</span>@elseif ($issue->status !== 'open')<span class="errors-badge errors-{{ $issue->status }}">{{ __('ruvelo-errors::dashboard.statuses.'.$issue->status) }}</span>@endif</p>
+    <h1 class="errors-title">{{ $headline !== '' ? $headline : $issue->shortException() }}</h1>
+    <p class="errors-muted errors-mono">{{ implode(' · ', array_filter([$issue->exception !== $issue->shortException() ? $issue->exception : '', $issue->location()])) }}</p>
+    @if ($headline !== $message)<div class="errors-message-box">{{ $message }}</div>@endif
+    @if ($issue->status === 'resolved' && $issue->resolved_at)
+        <p class="errors-status errors-resolved">{{ __('ruvelo-errors::dashboard.status_note.resolved', ['date' => $issue->resolved_at->toDayDateTimeString()]) }}</p>
+    @elseif ($issue->status === 'ignored')
+        <p class="errors-status errors-ignored">{{ __('ruvelo-errors::dashboard.status_note.ignored') }}</p>
+    @elseif ($issue->isRegression() && $issue->regressed_at)
+        <p class="errors-status errors-regressed">{{ __('ruvelo-errors::dashboard.status_note.back_again', ['date' => $issue->regressed_at->toDayDateTimeString()]) }}</p>
+    @endif
     @if ($workflow && ($issue->assigned_name || $issue->isSnoozed() || ($issue->status === 'resolved' && $issue->resolved_release)))
         <p class="errors-muted errors-state">
             @if ($issue->assigned_name)<span>{!! __('ruvelo-errors::dashboard.assigned_to', ['name' => '<strong>'.e($issue->assigned_name).'</strong>']) !!}</span>@endif
@@ -61,18 +76,20 @@
     <dl class="errors-facts">
         <div><dt>{{ __('ruvelo-errors::dashboard.occurrences') }}</dt><dd>{{ number_format($issue->occurrences) }}</dd></div>
         @if (($issue->users ?? 0) > 0)<div><dt>{{ __('ruvelo-errors::dashboard.people_label') }}</dt><dd>{{ number_format($issue->users) }}{{ $issue->users >= \Ruvelo\Errors\Writer::USERS ? '+' : '' }}</dd></div>@endif
-        <div><dt>{{ __('ruvelo-errors::dashboard.first_seen') }}</dt><dd><time datetime="{{ $issue->first_seen_at?->toIso8601String() }}">{{ $issue->first_seen_at?->toDayDateTimeString() }}</time></dd></div>
-        <div><dt>{{ __('ruvelo-errors::dashboard.last_seen') }}</dt><dd><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}">{{ $issue->last_seen_at?->diffForHumans() }}</time></dd></div>
+        <div><dt>{{ __('ruvelo-errors::dashboard.first_seen') }}</dt><dd><time datetime="{{ $issue->first_seen_at?->toIso8601String() }}">{{ $issue->first_seen_at?->translatedFormat('j M Y') }}</time><small>{{ $issue->first_seen_at?->isoFormat('LT') }}</small></dd></div>
+        <div><dt>{{ __('ruvelo-errors::dashboard.last_seen') }}</dt><dd><time datetime="{{ $issue->last_seen_at?->toIso8601String() }}">{{ $issue->last_seen_at?->translatedFormat('j M Y') }}</time><small>{{ $issue->last_seen_at?->isoFormat('LT') }} · {{ $issue->last_seen_at?->diffForHumans() }}</small></dd></div>
         @if ($issue->last_release)<div><dt>{{ __('ruvelo-errors::dashboard.last_release') }}</dt><dd class="errors-mono">{{ $issue->last_release }}</dd></div>@endif
-        @if ($issue->regressed_at)<div><dt>{{ __('ruvelo-errors::dashboard.came_back') }}</dt><dd>{{ $issue->regressed_at->toDayDateTimeString() }}</dd></div>@endif
-        @if ($issue->resolved_at)<div><dt>{{ __('ruvelo-errors::dashboard.statuses.resolved') }}</dt><dd>{{ $issue->resolved_at->toDayDateTimeString() }}</dd></div>@endif
     </dl>
 
     <h2>{{ __('ruvelo-errors::dashboard.last_30_days') }}</h2>
+    @if (array_sum($trend) === 0)
+        <p class="errors-muted">{{ __('ruvelo-errors::dashboard.none_in_30_days') }}</p>
+    @else
     @php($peak = max(1, ...array_values($trend)))
     <div class="errors-trend" role="img" aria-label="{{ __('ruvelo-errors::dashboard.occurrences_in_30_days', ['count' => array_sum($trend)]) }}">
         @foreach ($trend as $day => $n)<i class="{{ $n === 0 ? 'errors-zero errors-p-4' : 'errors-p-'.max(8, (int) round($n / $peak * 100)) }}" title="{{ $day }}: {{ $n }}"></i>@endforeach
     </div>
+    @endif
 
     @if ($breakdown !== [])
         <h2>{{ __('ruvelo-errors::dashboard.breakdown') }}</h2>
@@ -90,6 +107,8 @@
 
     @if ($occurrence)
         <h2>{{ __('ruvelo-errors::dashboard.occurrence') }} <span class="errors-muted">· {{ $occurrence->created_at?->toDayDateTimeString() }}</span></h2>
+        @php($context = array_filter([isset($occurrence->request['method']) ? $occurrence->request['method'].' '.($occurrence->request['url'] ?? '') : $occurrence->source, $occurrence->user_id ? __('ruvelo-errors::dashboard.user_id', ['id' => $occurrence->user_id]) : null]))
+        @if ($context !== [])<p class="errors-context errors-mono">{{ implode(' · ', $context) }}</p>@endif
         @if ($occurrences->count() > 1)
             <div class="errors-occurrences" aria-label="{{ __('ruvelo-errors::dashboard.latest_occurrences') }}">
                 @foreach ($occurrences as $item)
