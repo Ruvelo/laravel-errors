@@ -19,6 +19,8 @@
         --errors-ok-soft: color-mix(in srgb, #1fa463 14%, var(--errors-bg));
         --errors-radius: var(--ruvelo-radius, 8px);
         --errors-radius-lg: calc(var(--errors-radius) * 1.6);
+        /* Pills, like the tabs, unless the site says otherwise. */
+        --errors-button-radius: var(--ruvelo-button-radius, var(--ruvelo-radius, 999px));
         --errors-sans: var(--ruvelo-font, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
         --errors-mono: var(--ruvelo-mono, ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace);
     }
@@ -29,7 +31,7 @@
         --errors-ink: #16162a; --errors-text-2: #4b4b63; --errors-text-3: #74748b;
         --errors-accent: #3d4eff; --errors-accent-2: #a78bfa; --errors-accent-soft: #eef0ff; --errors-on-accent: #ffffff;
         --errors-bad: #c4283f; --errors-bad-soft: #fdecef; --errors-ok: #167a4a; --errors-ok-soft: #e8f8ef;
-        --errors-radius: 8px; --errors-radius-lg: 14px;
+        --errors-radius: 8px; --errors-radius-lg: 14px; --errors-button-radius: 999px;
         --errors-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --errors-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
         color-scheme: light;
@@ -71,7 +73,7 @@
         .errors-tabs a:hover { text-decoration: none; }
         .errors-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
         input[type=search] { font: inherit; padding: 7px 12px; border: 1px solid var(--errors-line); border-radius: var(--errors-radius); background: var(--errors-bg); color: var(--errors-ink); min-width: 260px; }
-        button, .errors-button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: var(--errors-radius); border: 1px solid var(--errors-line); background: var(--errors-subtle); color: var(--errors-ink); cursor: pointer; }
+        button, .errors-button { font: inherit; font-size: 14px; padding: 7px 16px; border-radius: var(--errors-button-radius); border: 1px solid var(--errors-line); background: var(--errors-subtle); color: var(--errors-ink); cursor: pointer; }
         button.errors-primary { background: var(--errors-accent); border-color: var(--errors-accent); color: var(--errors-on-accent); }
         .errors-list { border: 1px solid var(--errors-line); border-radius: var(--errors-radius-lg); overflow: hidden; }
         .errors-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 84px 110px; gap: 16px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--errors-line); color: inherit; }
@@ -92,8 +94,8 @@
         &:has(.errors-item > input:checked) .errors-bulk { display: flex; }
         .errors-state { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; }
         .errors-snooze { display: flex; gap: 0; }
-        .errors-snooze select { border-radius: var(--errors-radius) 0 0 var(--errors-radius); border-right: 0; }
-        .errors-snooze button { border-radius: 0 var(--errors-radius) var(--errors-radius) 0; }
+        .errors-snooze select { border-radius: var(--errors-button-radius) 0 0 var(--errors-button-radius); padding-left: 14px; border-right: 0; }
+        .errors-snooze button { border-radius: 0 var(--errors-button-radius) var(--errors-button-radius) 0; }
         .errors-activity { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--errors-line); }
         .errors-activity li { position: relative; padding: 0 0 16px 4px; font-size: 14px; }
         .errors-activity li::before { content: ''; position: absolute; left: -25px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--errors-line); border: 2px solid var(--errors-bg); }

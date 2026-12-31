@@ -6,7 +6,7 @@
     .errors-feedback textarea, .errors-feedback input { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .45rem .6rem; font: inherit; border: 1px solid rgba(127, 127, 127, .4); border-radius: 8px; background: transparent; color: inherit; }
     .errors-feedback .errors-pair { display: flex; gap: .6rem; }
     .errors-feedback .errors-pair label { flex: 1; }
-    .errors-feedback button { font: inherit; padding: .45rem 1rem; border-radius: 8px; border: 0; background: var(--ruvelo-accent, #3d4eff); color: var(--ruvelo-on-accent, #fff); cursor: pointer; }
+    .errors-feedback button { font: inherit; padding: .45rem 1.1rem; border-radius: var(--ruvelo-button-radius, var(--ruvelo-radius, 999px)); border: 0; background: var(--ruvelo-accent, #3d4eff); color: var(--ruvelo-on-accent, #fff); cursor: pointer; }
 </style>
 <form class="errors-feedback" method="post" action="{{ route('errors.feedback') }}" data-errors-feedback>
     <input type="hidden" name="token" value="{{ $token }}">
