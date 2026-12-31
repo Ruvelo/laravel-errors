@@ -291,6 +291,7 @@ Then give them your colours, once, in your own CSS:
     --ruvelo-font: var(--your-font);
     --ruvelo-mono: var(--your-code-font);
     --ruvelo-radius: 10px;
+    --ruvelo-button-radius: 999px;       /* buttons: pills unless you set this or --ruvelo-radius */
 }
 ```
 

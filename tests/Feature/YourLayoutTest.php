@@ -6,6 +6,7 @@ namespace Ruvelo\Errors\Tests\Feature;
 
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
+use Ruvelo\Errors\Models\Issue;
 use Ruvelo\Errors\Tests\Fixtures\Failures;
 use Ruvelo\Errors\Tests\TestCase;
 
@@ -85,5 +86,24 @@ final class YourLayoutTest extends TestCase
         Vite::useCspNonce('n0nce');
 
         $this->assertStringContainsString('nonce="n0nce"', (string) $this->get('/errors')->assertOk()->getContent());
+    }
+
+    public function test_every_class_on_the_pages_carries_the_prefix(): void
+    {
+        $this->reportNow(Failures::refund());
+        $id = Issue::query()->value('id');
+        config(['errors.layout.view' => 'site']);
+
+        // Inside your layout, a class without the prefix would take your site's styles, or lose the package's own.
+        foreach (['/errors', '/errors/'.$id] as $page) {
+            $html = (string) $this->get($page)->assertOk()->getContent();
+            $html = substr($html, (int) strpos($html, 'ruvelo-errors--embedded'));
+            $html = substr($html, 0, (int) strpos($html, '<footer class="site-footer">'));
+            preg_match_all('/class="([^"]*)"/', $html, $matches);
+
+            foreach (preg_split('/\s+/', implode(' ', $matches[1]), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $class) {
+                $this->assertMatchesRegularExpression('/^(errors-|ruvelo-errors)/', $class, "On {$page}");
+            }
+        }
     }
 }

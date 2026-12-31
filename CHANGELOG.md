@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-31
+
+### Changed
+
+- **An error page that says what went wrong**, as in Ruvelo Errors for WordPress: the message is the headline, with the exception and the function of your app at fault above it; a line says what Resolved, Ignored or Back again means; each occurrence starts with its request (or command) and user; the numbers and dates are larger; a trend with nothing in it says so.
+- Buttons are pills, like the tabs, matching Ruvelo Errors for WordPress. A site that sets `--ruvelo-radius` keeps its own; `--ruvelo-button-radius` sets the buttons alone.
+
+### Fixed
+
+- Since 1.6.0, a few classes were missing their `errors-` prefix, so the line that failed was no longer highlighted in the stack trace, the trace's frames and the Resolve button lost their styles, and comments lost their dot in the activity. A test now checks every class on the pages.
+
 ## [1.6.0] - 2026-12-28
 
 ### Added
@@ -152,7 +163,8 @@ First release.
 - Frames are recognised as the app's own when the app's root is a symlink.
 - Tested on MySQL, MariaDB and PostgreSQL as well as SQLite.
 
-[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-errors/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Ruvelo/laravel-errors/compare/v1.3.0...v1.4.0
