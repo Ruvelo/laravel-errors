@@ -8,7 +8,7 @@
     {{-- The headline is what went wrong: the message's first line; the whole of it, when longer, is in the box below. --}}
     @php($message = trim((string) $issue->message))
     @php($headline = trim(strtok($message, "\n") ?: $message))
-    @php($headline = mb_strlen($headline) > 160 ? mb_substr($headline, 0, 159).'…' : $headline)
+    @php($headline = mb_strlen($headline) > 100 ? rtrim(preg_replace('/\s+\S*$/u', '', mb_substr($headline, 0, 100)) ?: mb_substr($headline, 0, 99), ' ,.:;(').'…' : $headline)
     {{-- Where in the code: the first function of your app, as Sentry's "culprit". --}}
     @php($trace = $occurrence?->trace ?? [])
     @php($culprit = collect($trace)->filter(fn ($frame) => $frame['app'])->merge($trace)->first(fn ($frame) => ($frame['function'] ?? '') !== '' && ! in_array($frame['function'], ['require', 'require_once', 'include', 'include_once'], true))['function'] ?? '')
