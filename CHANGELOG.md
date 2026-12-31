@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Since 1.6.0, a few classes were missing their `errors-` prefix, so the line that failed was no longer highlighted in the stack trace, the trace's frames and the Resolve button lost their styles, and comments lost their dot in the activity. A test now checks every class on the pages.
+
 ## [1.6.0] - 2026-12-28
 
 ### Added

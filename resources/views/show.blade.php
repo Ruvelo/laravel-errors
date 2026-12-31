@@ -25,7 +25,7 @@
                 @csrf
                 <input type="hidden" name="status" value="{{ $value === 'next' ? 'resolved' : $value }}">
                 @if ($value === 'next')<input type="hidden" name="next" value="1">@endif
-                <button type="submit" @class(['primary' => $value === 'resolved']) @if ($value === 'next') title="{{ __('ruvelo-errors::dashboard.resolve_next_title', ['release' => $release]) }}" @endif>{{ $label }}</button>
+                <button type="submit" @class(['errors-primary' => $value === 'resolved']) @if ($value === 'next') title="{{ __('ruvelo-errors::dashboard.resolve_next_title', ['release' => $release]) }}" @endif>{{ $label }}</button>
             </form>
         @endforeach
         @if ($workflow)
@@ -215,7 +215,7 @@
         <h2 id="activity">{{ __('ruvelo-errors::dashboard.activity') }}</h2>
         <ol class="errors-activity">
             @foreach ($activity as $entry)
-                <li @class(['comment' => $entry->type === 'comment'])>
+                <li @class(['errors-comment' => $entry->type === 'comment'])>
                     <span class="errors-who">{{ $entry->user_name ?? __('ruvelo-errors::dashboard.'.($entry->type === 'comment' ? 'someone' : 'errors')) }}</span>
                     <time class="errors-muted" datetime="{{ $entry->created_at?->toIso8601String() }}" title="{{ $entry->created_at?->toDayDateTimeString() }}">{{ $entry->created_at?->diffForHumans() }}</time>
                     @if ($entry->type === 'comment')<div class="errors-body">{{ $entry->body }}</div>@else<div class="errors-what">{{ $entry->describe() }}</div>@endif
